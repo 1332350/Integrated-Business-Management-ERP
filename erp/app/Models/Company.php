@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'company_code',
+    'name',
+    'registration_number',
+    'vat_registration_number',
+    'address',
+    'telephone',
+    'email',
+    'website',
+    'logo_path',
+    'currency_code',
+    'tax_enabled',
+    'tax_name',
+    'tax_rate',
+    'is_active',
+])]
+class Company extends Model
+{
+    protected function casts(): array
+    {
+        return [
+            'tax_enabled' => 'boolean',
+            'tax_rate' => 'decimal:2',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    public function branches(): HasMany
+    {
+        return $this->hasMany(Branch::class);
+    }
+}
