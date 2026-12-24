@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BranchRequest;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Tenant;
+use App\Models\UserAccessPolicy;
+use App\Services\LocationAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -12,12 +15,34 @@ use Illuminate\View\View;
 
 class BranchController extends Controller
 {
+    public function __construct(private readonly LocationAccessService $locationAccess) {}
+
     public function index(Request $request): View
     {
         $search = $request->input('search');
         $type = $request->input('type');
 
+        $tenant = $request->attributes->get('tenant');
         $branches = Branch::query()
+            ->when($tenant instanceof Tenant, function ($query) use ($tenant, $request): void {
+                $query->whereHas('company', fn ($company) => $company->where('tenant_id', $tenant->id));
+                $policy = UserAccessPolicy::query()
+                    ->where('tenant_id', $tenant->id)
+                    ->where('user_id', $request->user()->id)
+                    ->first();
+                if (! $policy?->all_branches && ! $this->locationAccess->isOwner($tenant, $request->user())) {
+                    $query->whereExists(function ($subquery) use ($tenant, $request): void {
+                        $subquery->selectRaw('1')->from('user_branch_access')
+                            ->whereColumn('user_branch_access.branch_id', 'branches.id')
+                            ->where('tenant_id', $tenant->id)
+                            ->where('user_id', $request->user()->id);
+                    });
+                }
+            })
+            ->when(! $tenant instanceof Tenant, fn ($query) => $query->whereHas(
+                'company',
+                fn ($company) => $company->whereNull('tenant_id'),
+            ))
             ->with(['createdBy:id,name', 'updatedBy:id,name'])
             ->withCount('warehouses')
             ->when(is_string($search) && trim($search) !== '', function ($query) use ($search): void {
@@ -46,7 +71,14 @@ class BranchController extends Controller
 
     public function create(): View|RedirectResponse
     {
-        if (! Company::query()->exists()) {
+        $tenant = request()->attributes->get('tenant');
+        $companyQuery = Company::query();
+        if ($tenant instanceof Tenant) {
+            $companyQuery->where('tenant_id', $tenant->id);
+        } else {
+            $companyQuery->whereNull('tenant_id');
+        }
+        if (! $companyQuery->exists()) {
             return redirect()->route('company.edit')
                 ->with('error', 'Create the company profile before adding branches.');
         }
@@ -59,7 +91,14 @@ class BranchController extends Controller
 
     public function store(BranchRequest $request): RedirectResponse
     {
-        $company = Company::query()->first();
+        $tenant = $request->attributes->get('tenant');
+        $companyQuery = Company::query();
+        if ($tenant instanceof Tenant) {
+            $companyQuery->where('tenant_id', $tenant->id);
+        } else {
+            $companyQuery->whereNull('tenant_id');
+        }
+        $company = $companyQuery->first();
 
         if (! $company) {
             return redirect()->route('company.edit')

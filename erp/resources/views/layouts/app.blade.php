@@ -1,10 +1,24 @@
 @php
-    $breadcrumbs = [['label' => 'Dashboard', 'url' => route('erp.dashboard')]];
+    $tenantUi = request()->routeIs('tenant.*', 'roles.*', 'users.*', 'approvals.*', 'audit-logs.*');
+    $platformUi = request()->routeIs('platform.*');
+    $layoutHomeRoute = $platformUi
+        ? 'platform.dashboard'
+        : ($tenantUi ? (request()->routeIs('tenant.context.*') ? 'tenant.context.index' : 'tenant.dashboard') : 'erp.dashboard');
+    $breadcrumbs = [['label' => $platformUi ? 'Platform' : ($tenantUi ? 'Workspace' : 'Dashboard'), 'url' => route($layoutHomeRoute)]];
 
     if (request()->routeIs('login')) {
         $breadcrumbs = [['label' => 'Sign in', 'url' => null]];
-    } elseif (request()->routeIs('erp.dashboard')) {
+    } elseif (request()->routeIs('erp.dashboard', 'tenant.dashboard', 'platform.dashboard')) {
         $breadcrumbs[] = ['label' => 'Overview', 'url' => null];
+    } elseif (request()->routeIs('roles.*')) {
+        $breadcrumbs[] = ['label' => 'Roles & permissions', 'url' => request()->routeIs('roles.index') ? null : route('roles.index')];
+    } elseif (request()->routeIs('tenant.company.*')) {
+        $breadcrumbs[] = ['label' => 'Company profile & settings', 'url' => null];
+    } elseif (request()->routeIs('users.*')) {
+        $breadcrumbs[] = ['label' => 'User management', 'url' => request()->routeIs('users.dashboard') ? null : route('users.dashboard')];
+        if (! request()->routeIs('users.dashboard')) {
+            $breadcrumbs[] = ['label' => request()->routeIs('users.invitations.*') ? 'Invitations' : (request()->routeIs('users.create') ? 'Invite user' : 'Users'), 'url' => null];
+        }
     } elseif (request()->routeIs('company.*')) {
         $breadcrumbs[] = ['label' => 'Company profile', 'url' => null];
     } elseif (request()->routeIs('branches.*')) {
@@ -40,7 +54,7 @@
     <div class="erp-shell">
         @auth
             <aside class="erp-sidebar d-none d-lg-flex">
-                <a class="erp-brand" href="{{ route('erp.dashboard') }}">
+                <a class="erp-brand" href="{{ route($layoutHomeRoute) }}">
                     <span class="erp-brand-mark">E</span>
                     <span><strong>Integrated Business Management ERP</strong><small>Management workspace</small></span>
                 </a>
@@ -61,22 +75,34 @@
                         <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#erpMobileNav" aria-controls="erpMobileNav" aria-label="Open navigation">
                             <span aria-hidden="true">☰</span>
                         </button>
-                        <a class="erp-mobile-brand d-lg-none" href="{{ route('erp.dashboard') }}">Integrated Business Management ERP</a>
-                        <a class="erp-company-context" href="{{ route('company.edit') }}">
-                            <span class="erp-context-caption">Company</span>
-                            <strong>{{ $layoutCompany?->name ?? 'Set up company' }}</strong>
-                            @if ($layoutCompany)<small>{{ $layoutCompany->company_code }}</small>@endif
-                        </a>
-                        <form method="POST" action="{{ route('context.branch') }}" class="erp-branch-context d-none d-sm-flex" data-auto-submit>
-                            @csrf
-                            <label for="active_branch_id" class="erp-context-caption">Branch</label>
-                            <select id="active_branch_id" name="branch_id" class="form-select form-select-sm" aria-label="Select active branch">
-                                <option value="">All branches</option>
-                                @foreach ($layoutBranches as $branch)
-                                    <option value="{{ $branch->id }}" @selected($activeBranch?->id === $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>
-                                @endforeach
-                            </select>
-                        </form>
+                        <a class="erp-mobile-brand d-lg-none" href="{{ route($layoutHomeRoute) }}">Integrated Business Management ERP</a>
+                        @if ($tenantUi)
+                            <a class="erp-company-context" href="{{ route('tenant.context.index') }}">
+                                <span class="erp-context-caption">Workspace</span>
+                                <strong>{{ $layoutTenant?->name ?? 'Select workspace' }}</strong>
+                            </a>
+                        @elseif ($platformUi)
+                            <a class="erp-company-context" href="{{ route('platform.dashboard') }}">
+                                <span class="erp-context-caption">Platform</span>
+                                <strong>Administration</strong>
+                            </a>
+                        @elseif (auth()->user()->is_admin)
+                            <a class="erp-company-context" href="{{ route('company.edit') }}">
+                                <span class="erp-context-caption">Company</span>
+                                <strong>{{ $layoutCompany?->name ?? 'Set up company' }}</strong>
+                                @if ($layoutCompany)<small>{{ $layoutCompany->company_code }}</small>@endif
+                            </a>
+                            <form method="POST" action="{{ route('context.branch') }}" class="erp-branch-context d-none d-sm-flex" data-auto-submit>
+                                @csrf
+                                <label for="active_branch_id" class="erp-context-caption">Branch</label>
+                                <select id="active_branch_id" name="branch_id" class="form-select form-select-sm" aria-label="Select active branch">
+                                    <option value="">All branches</option>
+                                    @foreach ($layoutBranches as $branch)
+                                        <option value="{{ $branch->id }}" @selected($activeBranch?->id === $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>
+                                    @endforeach
+                                </select>
+                            </form>
+                        @endif
                     @else
                         <a class="erp-mobile-brand" href="{{ route('login') }}">Integrated Business Management ERP</a>
                     @endauth
@@ -115,7 +141,16 @@
                                     <div class="small text-body-secondary">{{ auth()->user()->email }}</div>
                                 </div>
                                 <div class="dropdown-divider"></div>
-                                <a class="dropdown-item" href="{{ route('company.edit') }}">Company settings</a>
+                                @if ($tenantUi && $layoutTenant && app(\App\Services\PermissionService::class)->allows(auth()->user(), $layoutTenant, 'company.profile.edit'))
+                                    <a class="dropdown-item" href="{{ route('tenant.company.edit') }}">Company settings</a>
+                                @elseif (! $tenantUi && ! $platformUi)
+                                    <a class="dropdown-item" href="{{ route('company.edit') }}">Company settings</a>
+                                @endif
+                                <a class="dropdown-item" href="{{ route('password.change') }}">Change password</a>
+                                <form method="POST" action="{{ route('logout-all') }}" data-confirm="Sign out of every device and session?">
+                                    @csrf
+                                    <button class="dropdown-item text-danger" type="submit">Logout all devices</button>
+                                </form>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
                                     <button class="dropdown-item text-danger" type="submit">Sign out</button>
@@ -179,16 +214,18 @@
                 <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close navigation"></button>
             </div>
             <div class="offcanvas-body p-0">
-                <form method="POST" action="{{ route('context.branch') }}" class="p-3 border-bottom border-secondary-subtle" data-auto-submit>
-                    @csrf
-                    <label for="active_branch_id_mobile" class="form-label small text-white-50 mb-1">Active branch</label>
-                    <select id="active_branch_id_mobile" name="branch_id" class="form-select form-select-sm" aria-label="Select active branch">
-                        <option value="">All branches</option>
-                        @foreach ($layoutBranches as $branch)
-                            <option value="{{ $branch->id }}" @selected($activeBranch?->id === $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>
-                        @endforeach
-                    </select>
-                </form>
+                @if (auth()->user()->is_admin && ! $tenantUi && ! $platformUi)
+                    <form method="POST" action="{{ route('context.branch') }}" class="p-3 border-bottom border-secondary-subtle" data-auto-submit>
+                        @csrf
+                        <label for="active_branch_id_mobile" class="form-label small text-white-50 mb-1">Active branch</label>
+                        <select id="active_branch_id_mobile" name="branch_id" class="form-select form-select-sm" aria-label="Select active branch">
+                            <option value="">All branches</option>
+                            @foreach ($layoutBranches as $branch)
+                                <option value="{{ $branch->id }}" @selected($activeBranch?->id === $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>
+                            @endforeach
+                        </select>
+                    </form>
+                @endif
                 @include('layouts._sidebar-nav')
             </div>
         </div>

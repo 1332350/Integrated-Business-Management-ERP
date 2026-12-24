@@ -3,9 +3,10 @@
 @section('title', 'Company Profile')
 
 @section('content')
+@php($tenantProfile = request()->routeIs('tenant.company.*'))
 <x-ui.page-header :title="$company ? 'Company profile' : 'Set up your company'" subtitle="Manage organization details and tax defaults used across the ERP." />
 
-<form method="POST" action="{{ route('company.save') }}" enctype="multipart/form-data" class="card shadow-sm" data-loading-form>
+<form method="POST" action="{{ $tenantProfile ? route('tenant.company.save') : route('company.save') }}" enctype="multipart/form-data" class="card shadow-sm" data-loading-form>
     @csrf
     <div class="card-body p-4">
         <div class="row g-3">
@@ -81,17 +82,19 @@
                     <label for="tax_enabled" class="form-check-label">Enable company tax</label>
                 </div>
             </div>
-            <div class="col-12">
-                <input type="hidden" name="is_active" value="0">
-                <div class="form-check form-switch">
-                    <input id="is_active" name="is_active" value="1" type="checkbox" class="form-check-input" @checked(old('is_active', $company?->is_active ?? true))>
-                    <label for="is_active" class="form-check-label">Company is active</label>
+            @unless ($tenantProfile)
+                <div class="col-12">
+                    <input type="hidden" name="is_active" value="0">
+                    <div class="form-check form-switch">
+                        <input id="is_active" name="is_active" value="1" type="checkbox" class="form-check-input" @checked(old('is_active', $company?->is_active ?? true))>
+                        <label for="is_active" class="form-check-label">Company is active</label>
+                    </div>
                 </div>
-            </div>
+            @endunless
         </div>
     </div>
     <div class="card-footer bg-white d-flex justify-content-between">
-        <x-ui.button :href="route('erp.dashboard')" variant="outline-secondary">Cancel</x-ui.button>
+        <x-ui.button :href="route($tenantProfile ? 'tenant.dashboard' : 'erp.dashboard')" variant="outline-secondary">Cancel</x-ui.button>
         <x-ui.button type="submit" :loading="true">Save company profile</x-ui.button>
     </div>
 </form>

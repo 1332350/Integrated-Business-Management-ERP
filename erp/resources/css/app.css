@@ -345,8 +345,8 @@
 .erp-login-page {
     display: grid;
     width: min(100%, 1180px);
-    min-height: min(720px, calc(100vh - 10rem));
-    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+    min-height: min(760px, calc(100vh - 10rem));
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
     margin: 0 auto;
     overflow: hidden;
     background: #fff;
@@ -357,9 +357,10 @@
 
 .erp-login-main {
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: clamp(2rem, 5vw, 4rem);
+    align-items: center;
+    justify-content: center;
+    padding: clamp(1.5rem, 4vw, 3.5rem);
+    background: #fbfcfe;
 }
 
 .erp-login-brand {
@@ -399,10 +400,13 @@
     letter-spacing: .02em;
 }
 
-.erp-login-form-wrap {
-    width: min(100%, 410px);
-    align-self: center;
-    padding: 3rem 0;
+.erp-login-card {
+    width: min(100%, 430px);
+    padding: clamp(1.5rem, 3vw, 2.5rem);
+    background: #fff;
+    border: 1px solid var(--erp-border);
+    border-radius: 1rem;
+    box-shadow: 0 1rem 2.5rem rgb(25 35 52 / 7%);
 }
 
 .erp-login-eyebrow,
@@ -413,7 +417,7 @@
     letter-spacing: .12em;
 }
 
-.erp-login-form-wrap h1 {
+.erp-login-card h1 {
     margin: .65rem 0 .5rem;
     color: var(--erp-ink);
     font-size: clamp(1.8rem, 3vw, 2.25rem);
@@ -421,7 +425,7 @@
     letter-spacing: -.035em;
 }
 
-.erp-login-form-wrap .form-control {
+.erp-login-card .form-control {
     min-height: 2.8rem;
 }
 
@@ -430,7 +434,7 @@
 }
 
 .erp-login-help {
-    margin-top: 1.5rem;
+    margin-top: 1.75rem;
     text-align: center;
 }
 
@@ -438,7 +442,7 @@
     position: relative;
     display: flex;
     min-height: 100%;
-    align-items: flex-end;
+    align-items: center;
     overflow: hidden;
     padding: clamp(2rem, 5vw, 4rem);
     color: #fff;
@@ -448,7 +452,20 @@
 .erp-login-aside-content {
     position: relative;
     z-index: 1;
-    max-width: 390px;
+    width: min(100%, 480px);
+    margin: 0 auto;
+}
+
+.erp-login-aside .erp-login-brand {
+    color: #fff;
+}
+
+.erp-login-aside .erp-login-brand small {
+    color: #aebbd0;
+}
+
+.erp-login-intro {
+    margin: clamp(2.5rem, 6vh, 4.5rem) 0 2rem;
 }
 
 .erp-login-aside-label {
@@ -457,21 +474,89 @@
 
 .erp-login-aside h2 {
     margin: 1rem 0;
-    font-size: clamp(2rem, 4vw, 3.1rem);
+    font-size: clamp(2rem, 3.8vw, 3rem);
     font-weight: 650;
     letter-spacing: -.04em;
 }
 
 .erp-login-aside p {
     color: #c7d3e7;
+    font-size: 1.02rem;
     line-height: 1.7;
 }
 
-.erp-login-aside-rule {
-    width: 3rem;
-    height: 2px;
-    margin: 2rem 0 1rem;
-    background: #8eaff0;
+.erp-login-visual {
+    padding: 1rem;
+    background: rgb(255 255 255 / 7%);
+    border: 1px solid rgb(255 255 255 / 13%);
+    border-radius: .85rem;
+    box-shadow: 0 1rem 2.5rem rgb(8 17 31 / 16%);
+    backdrop-filter: blur(10px);
+}
+
+.erp-login-visual-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .15rem .25rem .8rem;
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.erp-login-visual-status {
+    color: #bdd3ff;
+    font-size: .65rem;
+    font-weight: 500;
+}
+
+.erp-login-visual-row {
+    display: flex;
+    min-height: 3.5rem;
+    align-items: center;
+    gap: .75rem;
+    padding: .55rem .65rem;
+    color: #fff;
+    border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.erp-login-visual-icon {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 auto;
+    place-items: center;
+    color: #d4e1ff;
+    background: rgb(169 194 242 / 14%);
+    border-radius: .55rem;
+    font-size: .72rem;
+    font-weight: 700;
+}
+
+.erp-login-visual-row > span:nth-child(2) {
+    flex: 1;
+}
+
+.erp-login-visual-row strong,
+.erp-login-visual-row small {
+    display: block;
+}
+
+.erp-login-visual-row strong {
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.erp-login-visual-row small {
+    margin-top: .1rem;
+    color: #b6c5dc;
+    font-size: .66rem;
+}
+
+.erp-login-visual-check {
+    color: #9dc9b5;
+    font-size: .9rem;
 }
 
 .erp-login-decoration {
@@ -560,12 +645,20 @@
         grid-template-columns: 1fr;
     }
 
-    .erp-login-main {
-        min-height: min(720px, calc(100vh - 8rem));
+    .erp-login-aside {
+        min-height: 440px;
     }
 
-    .erp-login-aside {
-        display: none;
+    .erp-login-intro {
+        margin: 2rem 0 1.5rem;
+    }
+
+    .erp-login-aside h2 {
+        max-width: 550px;
+    }
+
+    .erp-login-visual {
+        max-width: 520px;
     }
 }
 
@@ -616,13 +709,17 @@
         padding-left: .1rem;
     }
 
-    .erp-login-main {
-        min-height: auto;
+    .erp-login-page {
+        border-radius: .75rem;
+    }
+
+    .erp-login-aside {
+        min-height: 0;
         padding: 1.5rem 1.25rem;
     }
 
-    .erp-login-form-wrap {
-        padding: 3rem 0 2rem;
+    .erp-login-intro {
+        margin: 2rem 0 0;
     }
 
     .erp-login-brand strong {
@@ -631,6 +728,18 @@
 
     .erp-login-brand small {
         font-size: .7rem;
+    }
+
+    .erp-login-visual {
+        display: none;
+    }
+
+    .erp-login-main {
+        padding: 1.25rem;
+    }
+
+    .erp-login-card {
+        padding: 1.5rem 1.25rem;
     }
 }
 

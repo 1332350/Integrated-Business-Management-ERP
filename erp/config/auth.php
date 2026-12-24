@@ -92,6 +92,15 @@ return [
     |
     */
 
+    'password_policy' => [
+        'minimum_length' => (int) env('AUTH_PASSWORD_MIN_LENGTH', 12),
+        'require_letters' => true,
+        'require_numbers' => true,
+        'require_mixed_case' => (bool) env('AUTH_PASSWORD_REQUIRE_MIXED_CASE', false),
+        'require_symbols' => (bool) env('AUTH_PASSWORD_REQUIRE_SYMBOLS', false),
+        'expire_days' => (int) env('AUTH_PASSWORD_EXPIRE_DAYS', 90),
+    ],
+
     'passwords' => [
         'users' => [
             'provider' => 'users',

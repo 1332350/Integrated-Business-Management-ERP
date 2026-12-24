@@ -13,6 +13,22 @@ document.addEventListener('change', (event) => {
 });
 
 document.addEventListener('click', (event) => {
+    const moduleAction = event.target.closest('[data-permission-module-action]');
+
+    if (moduleAction) {
+        const moduleId = moduleAction.dataset.permissionModule;
+        const shouldSelect = moduleAction.dataset.permissionModuleAction === 'select';
+
+        document.querySelectorAll(`[data-permission-checkbox][data-permission-module-id="${CSS.escape(moduleId)}"]`)
+            .forEach((checkbox) => {
+                if (!checkbox.disabled) {
+                    checkbox.checked = shouldSelect;
+                }
+            });
+        updatePermissionCounts();
+        return;
+    }
+
     const button = event.target.closest('[data-password-toggle]');
 
     if (!button) {
@@ -33,8 +49,43 @@ document.addEventListener('click', (event) => {
     button.setAttribute('aria-pressed', isPassword.toString());
 });
 
+document.addEventListener('change', (event) => {
+    if (event.target.matches('[data-permission-checkbox]')) {
+        updatePermissionCounts();
+    }
+});
+
+document.addEventListener('input', (event) => {
+    if (!event.target.matches('[data-permission-search]')) {
+        return;
+    }
+
+    const term = event.target.value.trim().toLowerCase();
+
+    document.querySelectorAll('[data-permission-module-row]').forEach((module) => {
+        let visiblePermissions = 0;
+
+        module.querySelectorAll('[data-permission-row]').forEach((row) => {
+            const matches = term === ''
+                || row.dataset.permissionCode.includes(term)
+                || module.dataset.moduleName.includes(term);
+            row.hidden = !matches;
+            visiblePermissions += Number(matches);
+        });
+
+        module.hidden = visiblePermissions === 0;
+    });
+});
+
 document.addEventListener('submit', (event) => {
     const form = event.target;
+
+    if (form instanceof HTMLFormElement && form.dataset.confirm) {
+        if (!window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+            return;
+        }
+    }
 
     if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-loading-form')) {
         return;
@@ -62,3 +113,21 @@ document.addEventListener('submit', (event) => {
         label.textContent = button.dataset.loadingText || 'Working…';
     }
 });
+
+function updatePermissionCounts() {
+    const checkboxes = [...document.querySelectorAll('[data-permission-checkbox]')];
+    const selected = checkboxes.filter((checkbox) => checkbox.checked);
+    const total = document.querySelector('[data-permission-selected-count]');
+
+    if (total) {
+        total.textContent = selected.length.toString();
+    }
+
+    document.querySelectorAll('[data-permission-module-count]').forEach((counter) => {
+        const moduleId = counter.dataset.permissionModuleCount;
+        counter.textContent = checkboxes
+            .filter((checkbox) => checkbox.dataset.permissionModuleId === moduleId && checkbox.checked)
+            .length
+            .toString();
+    });
+}
