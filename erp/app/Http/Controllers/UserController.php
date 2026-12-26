@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\InviteUserRequest;
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Company;
+use App\Models\Warehouse;
+use App\Models\PermissionModule;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
@@ -18,6 +21,7 @@ use App\Services\PermissionService;
 use App\Services\RoleService;
 use App\Services\UserInvitationService;
 use App\Services\UserManagementService;
+use App\Services\LocationAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +36,7 @@ class UserController extends Controller
         private readonly UserInvitationService $invitations,
         private readonly UserManagementService $users,
         private readonly RoleService $roles,
+        private readonly LocationAccessService $locations,
     ) {}
 
     public function dashboard(Request $request): View
@@ -211,17 +216,80 @@ class UserController extends Controller
     {
         $tenant = $this->tenant($request);
         $roles = $tenant->roles()->where('is_active', true)->with('permissions:id,code,name,description')->orderBy('name')->get();
+        $companies = $tenant->companies()->orderBy('name')->get();
+        $branches = $companies->isNotEmpty()
+            ? Branch::query()->whereIn('company_id', $companies->modelKeys())->where('is_active', true)->orderBy('branch_name')->get()
+            : collect();
+        $warehouses = $branches->isNotEmpty()
+            ? Warehouse::query()->whereIn('branch_id', $branches->modelKeys())->where('is_active', true)->orderBy('warehouse_name')->get()
+            : collect();
+        $canManageBranches = $this->permissions->allows($request->user(), $tenant, 'branches.manage_access');
+        $canManageWarehouses = $this->permissions->allows($request->user(), $tenant, 'warehouses.manage_access');
+        $modules = PermissionModule::query()
+            ->where('scope', 'tenant')
+            ->with(['permissions' => fn ($query) => $query
+                ->where('scope', 'tenant')
+                ->where('is_owner_protected', false)
+                ->orderBy('code')])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+        $delegablePermissionIds = $modules->flatMap->permissions
+            ->filter(fn ($permission) => $this->permissions->allows($request->user(), $tenant, $permission->code))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
-        return view('users.create', compact('roles'));
+        return view('users.create', compact(
+            'roles',
+            'companies',
+            'branches',
+            'warehouses',
+            'canManageBranches',
+            'canManageWarehouses',
+            'modules',
+            'delegablePermissionIds',
+        ));
     }
 
     public function store(InviteUserRequest $request): RedirectResponse
     {
         $tenant = $this->tenant($request);
         $invitation = $this->invitations->invite($tenant, $this->user($request), $request->validated());
+        $target = $invitation->user;
+
+        $branchAccess = array_filter($request->input('branch_access', []), fn ($level) => $level === 'manage' || $level === 'read_only');
+        if ($target && $branchAccess !== [] && $this->permissions->allows($this->user($request), $tenant, 'branches.manage_access')) {
+            $this->locations->configureBranches(
+                $tenant,
+                $this->user($request),
+                $target,
+                $branchAccess,
+                $request->boolean('all_branches'),
+                $request->boolean('all_branches_read_only'),
+                $request->filled('default_branch_id') ? (int) $request->input('default_branch_id') : null,
+                'Applied during user invitation.',
+            );
+        }
+
+        $warehouseAccess = array_filter($request->input('warehouse_access', []), fn ($level) => $level === 'manage' || $level === 'read_only');
+        if ($target && $warehouseAccess !== [] && $this->permissions->allows($this->user($request), $tenant, 'warehouses.manage_access')) {
+            $this->locations->configureWarehouses(
+                $tenant,
+                $this->user($request),
+                $target,
+                $warehouseAccess,
+                $request->boolean('all_warehouses'),
+                $request->boolean('all_warehouses_read_only'),
+                $request->filled('default_warehouse_id') ? (int) $request->input('default_warehouse_id') : null,
+                'Applied during user invitation.',
+            );
+        }
 
         return redirect()->route('users.invitations.index')
-            ->with('status', "Invitation sent to {$invitation->email}.");
+            ->with('status', "One-time invitation link created for {$invitation->email}. Copy and share it manually.")
+            ->with('invitation_url', $invitation->invitationUrlForCreation)
+            ->with('invitation_expires_at', $invitation->expires_at->toIso8601String());
     }
 
     public function show(Request $request, int $user): View
@@ -268,8 +336,21 @@ class UserController extends Controller
             'tenantProfiles' => fn ($query) => $query->where('tenant_id', $tenant->id),
             'tenantMemberships' => fn ($query) => $query->where('tenant_id', $tenant->id),
         ]);
+        $accessPolicy = UserAccessPolicy::query()->where('tenant_id', $tenant->id)->where('user_id', $target->id)->first();
+        $branchAccess = UserBranchAccess::query()->where('tenant_id', $tenant->id)->where('user_id', $target->id)->with('branch')->get();
+        $warehouseAccess = UserWarehouseAccess::query()->where('tenant_id', $tenant->id)->where('user_id', $target->id)->with('warehouse')->get();
+        $canManageBranches = $this->permissions->allows($request->user(), $tenant, 'branches.manage_access');
+        $canManageWarehouses = $this->permissions->allows($request->user(), $tenant, 'warehouses.manage_access');
 
-        return view('users.edit', compact('target', 'tenant'));
+        return view('users.edit', compact(
+            'target',
+            'tenant',
+            'accessPolicy',
+            'branchAccess',
+            'warehouseAccess',
+            'canManageBranches',
+            'canManageWarehouses',
+        ));
     }
 
     public function update(Request $request, int $user): RedirectResponse

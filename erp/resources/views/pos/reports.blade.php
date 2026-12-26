@@ -1,0 +1,6 @@
+@extends('layouts.app')
+@section('title','POS Reports')
+@section('content')
+<x-ui.page-header title="POS reports"/>
+<div class="row g-3"><div class="col-md-6"><div class="card erp-card"><div class="card-header bg-white fw-semibold">Sales</div><x-ui.table><thead><tr><th>POS number</th><th>Total</th><th>Status</th></tr></thead><tbody>@forelse($sales as $sale)<tr><td>{{ $sale->pos_number }}</td><td>{{ number_format((float)$sale->grand_total,2) }}</td><td>{{ ucfirst($sale->status) }}</td></tr>@empty<tr><td colspan="3" class="text-center text-body-secondary py-4">No sales.</td></tr>@endforelse</tbody></x-ui.table></div></div><div class="col-md-6"><div class="card erp-card"><div class="card-header bg-white fw-semibold">Sessions</div><x-ui.table><thead><tr><th>Terminal</th><th>Status</th><th>Variance</th></tr></thead><tbody>@forelse($sessions as $session)<tr><td>{{ $session->terminal_id }}</td><td>{{ ucfirst($session->status) }}</td><td>{{ $session->cash_difference!==null?number_format((float)$session->cash_difference,4):'—' }}</td></tr>@empty<tr><td colspan="3" class="text-center text-body-secondary py-4">No sessions.</td></tr>@endforelse</tbody></x-ui.table></div></div></div>
+@endsection

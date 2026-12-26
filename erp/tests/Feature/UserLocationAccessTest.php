@@ -9,6 +9,7 @@ use App\Models\PermissionModule;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\UserAccessPolicy;
 use App\Models\Warehouse;
 use App\Services\LocationAccessService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,6 +21,95 @@ use Tests\TestCase;
 class UserLocationAccessTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_multiple_branches_defaults_and_warehouse_restrictions_are_enforced(): void
+    {
+        [$tenant, $owner, $target, $branch, $otherBranch, $warehouse, $otherWarehouse] = $this->locations();
+        $service = app(LocationAccessService::class);
+
+        $service->configureBranches(
+            $tenant,
+            $owner,
+            $target,
+            [$branch->id => 'manage', $otherBranch->id => 'read_only'],
+            false,
+            true,
+            $otherBranch->id,
+        );
+
+        $service->configureWarehouses(
+            $tenant,
+            $owner,
+            $target,
+            [$warehouse->id => 'manage', $otherWarehouse->id => 'read_only'],
+            false,
+            true,
+            $otherWarehouse->id,
+        );
+
+        $this->assertTrue($service->canAccessBranch($target, $tenant, $branch, true));
+        $this->assertTrue($service->canAccessBranch($target, $tenant, $otherBranch));
+        $this->assertFalse($service->canAccessBranch($target, $tenant, $otherBranch, true));
+        $this->assertSame($otherBranch->id, UserAccessPolicy::query()
+            ->where('tenant_id', $tenant->id)->where('user_id', $target->id)->value('default_branch_id'));
+        $this->assertTrue($service->canAccessWarehouse($target, $tenant, $warehouse, true));
+        $this->assertTrue($service->canAccessWarehouse($target, $tenant, $otherWarehouse));
+
+        try {
+            $service->configureBranches(
+                $tenant,
+                $owner,
+                $target,
+                [$branch->id => 'manage'],
+                false,
+                true,
+                $otherBranch->id,
+            );
+            $this->fail('An unassigned default branch should be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('default_branch_id', $exception->errors());
+        }
+    }
+
+    public function test_branch_switch_is_restricted_to_assigned_branch_and_revocation_invalidates_context(): void
+    {
+        [$tenant, $owner, $target, $branch, $otherBranch] = $this->locations();
+        $service = app(LocationAccessService::class);
+        $service->configureBranches(
+            $tenant,
+            $owner,
+            $target,
+            [$branch->id => 'manage'],
+            false,
+            true,
+            $branch->id,
+        );
+        $this->assertTrue($service->canAccessBranch($target, $tenant, $branch));
+
+        $this->actingAs($target)
+            ->withSession(['active_tenant_id' => $tenant->id])
+            ->post(route('context.branch'), ['branch_id' => $branch->id])
+            ->assertRedirect()
+            ->assertSessionHas('active_branch_id', $branch->id);
+
+        $this->post(route('context.branch'), ['branch_id' => $otherBranch->id])
+            ->assertForbidden();
+
+        app(LocationAccessService::class)->configureBranches(
+            $tenant,
+            $owner,
+            $target,
+            [],
+            false,
+            true,
+            null,
+        );
+
+        $this->assertFalse($service->canAccessBranch($target, $tenant, $branch));
+        $this->get(route('tenant.context.index'))
+            ->assertOk();
+        $this->assertNull(session('active_branch_id'));
+    }
 
     public function test_owner_can_assign_read_only_and_all_location_access_with_default_locations(): void
     {

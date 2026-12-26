@@ -3,19 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\Branch;
 use App\Models\PlatformRole;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserInvitation;
-use App\Notifications\UserInvitationNotification;
+use App\Models\Warehouse;
 use App\Services\TenantProvisioningService;
 use Database\Seeders\ErpAccessControlSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Database\QueryException;
 use Tests\TestCase;
 
 class PlatformTenantManagementTest extends TestCase
@@ -88,7 +88,11 @@ class PlatformTenantManagementTest extends TestCase
         $this->post(route('platform.tenants.companies.store', $tenant), [
             'company_code' => 'CO-TWO',
             'name' => 'Second Company',
-        ])->assertStatus(409);
+        ])->assertRedirect(route('platform.tenants.show', $tenant));
+        $this->assertDatabaseHas('companies', [
+            'tenant_id' => $tenant->id,
+            'company_code' => 'CO-TWO',
+        ]);
     }
 
     public function test_platform_super_admin_can_suspend_and_activate_tenant_with_audit(): void
@@ -262,9 +266,7 @@ class PlatformTenantManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Step 4 of 5')
             ->assertSee('Review and complete');
-        Notification::fake();
-
-        $this->post(route('platform.tenants.owner.store', $tenant), [
+        $ownerResponse = $this->post(route('platform.tenants.owner.store', $tenant), [
             'name' => 'Morgan Owner',
             'email' => 'morgan.owner@example.test',
         ])
@@ -275,6 +277,9 @@ class PlatformTenantManagementTest extends TestCase
         $invitation = UserInvitation::query()->where('tenant_id', $tenant->id)->where('user_id', $owner->id)->firstOrFail();
         $this->assertTrue($ownerRole->is_owner_role);
         $this->assertTrue($ownerRole->is_protected);
+        $this->assertSame('Morgan', $owner->profile()->value('first_name'));
+        $this->assertSame('Owner', $owner->profile()->value('last_name'));
+        $this->assertSame('Morgan Owner', $owner->profile()->value('display_name'));
         $this->assertSame('invited', $owner->tenantMemberships()->where('tenant_id', $tenant->id)->value('status'));
         $this->assertSame($tenant->id, $company->fresh()->tenant_id);
         $this->assertDatabaseHas('user_invitation_roles', [
@@ -289,16 +294,10 @@ class PlatformTenantManagementTest extends TestCase
             'actor_user_id' => $admin->id,
             'target_user_id' => $owner->id,
         ]);
-        Notification::assertSentOnDemand(UserInvitationNotification::class);
-
-        $plainToken = null;
-        Notification::assertSentOnDemand(UserInvitationNotification::class, function (UserInvitationNotification $notification) use (&$plainToken): bool {
-            $mail = $notification->toMail(new AnonymousNotifiable);
-            $plainToken = basename(parse_url($mail->actionUrl, PHP_URL_PATH));
-
-            return true;
-        });
-        $this->assertIsString($plainToken);
+        $plainUrl = $ownerResponse->getSession()->get('owner_invitation_url');
+        $this->assertIsString($plainUrl);
+        $plainToken = basename(parse_url($plainUrl, PHP_URL_PATH));
+        $this->assertSame(64, strlen($plainToken));
         $this->assertSame(hash('sha256', $plainToken), $invitation->token_hash);
 
         auth()->logout();
@@ -483,6 +482,86 @@ class PlatformTenantManagementTest extends TestCase
         $this->actingAs($support)
             ->get(route('platform.tenants.index'))
             ->assertForbidden();
+    }
+
+    public function test_company_codes_are_unique_per_tenant_not_globally(): void
+    {
+        $admin = $this->platformSuperAdmin();
+        $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a-codes']);
+        $tenantB = Tenant::query()->create(['name' => 'Tenant B', 'slug' => 'tenant-b-codes']);
+        $this->actingAs($admin);
+
+        $this->post(route('platform.tenants.companies.store', $tenantA), [
+            'company_code' => 'SHARED-CODE',
+            'name' => 'Tenant A Company',
+        ])->assertRedirect();
+
+        $this->post(route('platform.tenants.companies.store', $tenantA), [
+            'company_code' => 'SHARED-CODE',
+            'name' => 'Duplicate Company',
+        ])->assertSessionHasErrors('company_code');
+
+        $this->post(route('platform.tenants.companies.store', $tenantB), [
+            'company_code' => 'SHARED-CODE',
+            'name' => 'Tenant B Company',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('companies', ['tenant_id' => $tenantA->id, 'company_code' => 'SHARED-CODE']);
+        $this->assertDatabaseHas('companies', ['tenant_id' => $tenantB->id, 'company_code' => 'SHARED-CODE']);
+    }
+
+    public function test_branch_and_warehouse_codes_are_unique_per_tenant(): void
+    {
+        $tenantA = Tenant::query()->create(['name' => 'Branch Tenant A', 'slug' => 'branch-tenant-a']);
+        $tenantB = Tenant::query()->create(['name' => 'Branch Tenant B', 'slug' => 'branch-tenant-b']);
+        $companyA = $tenantA->companies()->create(['company_code' => 'CA', 'name' => 'Company A']);
+        $companyB = $tenantB->companies()->create(['company_code' => 'CB', 'name' => 'Company B']);
+
+        $branchA = $companyA->branches()->create([
+            'branch_code' => 'BR-SHARED',
+            'branch_name' => 'Branch A',
+            'branch_type' => 'other',
+        ]);
+        $branchB = $companyB->branches()->create([
+            'branch_code' => 'BR-SHARED',
+            'branch_name' => 'Branch B',
+            'branch_type' => 'other',
+        ]);
+
+        $this->assertSame($tenantA->id, $branchA->tenant_id);
+        $this->assertSame($tenantB->id, $branchB->tenant_id);
+
+        $warehouseA = $branchA->warehouses()->create([
+            'warehouse_code' => 'WH-SHARED',
+            'warehouse_name' => 'Warehouse A',
+        ]);
+        $warehouseB = $branchB->warehouses()->create([
+            'warehouse_code' => 'WH-SHARED',
+            'warehouse_name' => 'Warehouse B',
+        ]);
+        $this->assertSame($tenantA->id, $warehouseA->tenant_id);
+        $this->assertSame($tenantB->id, $warehouseB->tenant_id);
+
+        try {
+            $companyA->branches()->create([
+                'branch_code' => 'BR-SHARED',
+                'branch_name' => 'Duplicate Branch',
+                'branch_type' => 'other',
+            ]);
+            $this->fail('Duplicate branch code within one tenant should fail.');
+        } catch (QueryException) {
+            $this->assertTrue(true);
+        }
+
+        try {
+            $branchA->warehouses()->create([
+                'warehouse_code' => 'WH-SHARED',
+                'warehouse_name' => 'Duplicate Warehouse',
+            ]);
+            $this->fail('Duplicate warehouse code within one tenant should fail.');
+        } catch (QueryException) {
+            $this->assertTrue(true);
+        }
     }
 
     private function platformSuperAdmin(): User

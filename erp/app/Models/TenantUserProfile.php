@@ -17,6 +17,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class TenantUserProfile extends Model
 {
+    protected $primaryKey = 'tenant_id';
+
+    public $incrementing = false;
+
+    protected $keyType = 'int';
+
     protected function casts(): array
     {
         return [

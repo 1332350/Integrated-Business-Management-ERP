@@ -186,7 +186,7 @@ class SecurityFixesTest extends TestCase
             'current_password' => 'OldPassword123',
             'password' => 'ChangedSecurePassword123',
             'password_confirmation' => 'ChangedSecurePassword123',
-        ])->assertRedirect();
+        ])->assertRedirect(route('account.access'));
 
         $this->assertFalse((bool) $membership->fresh()->force_password_change);
         $this->assertTrue(Hash::check('ChangedSecurePassword123', $user->fresh()->password));

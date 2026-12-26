@@ -132,6 +132,27 @@ class LocationAccessService
                 'warehouse_access' => 'One or more selected warehouses do not belong to this workspace.',
             ]);
         }
+        $policy = UserAccessPolicy::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('user_id', $target->id)
+            ->first();
+        $assignedBranchIds = $policy?->all_branches
+            ? null
+            : UserBranchAccess::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('user_id', $target->id)
+                ->pluck('branch_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+        foreach ($validWarehouses as $warehouse) {
+            if ($assignedBranchIds !== null
+                && ! in_array((int) $warehouse->branch_id, $assignedBranchIds, true)) {
+                throw ValidationException::withMessages([
+                    'warehouse_access' => 'Warehouses must belong to one of the user’s assigned branches.',
+                ]);
+            }
+        }
         $this->validateDefault($defaultWarehouseId, $allWarehouses, $warehouseIds, fn (int $id) => Warehouse::query()
             ->whereKey($id)->where('is_active', true)
             ->whereHas('branch.company', fn ($query) => $query->where('tenant_id', $tenant->id))->exists(), 'default_warehouse_id');

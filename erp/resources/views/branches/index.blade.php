@@ -4,7 +4,7 @@
 
 @section('content')
 <x-ui.page-header title="Branches" subtitle="Manage office and retail locations.">
-    <x-slot:actions><x-ui.button :href="route('branches.create')">Add branch</x-ui.button></x-slot:actions>
+    <x-slot:actions>@if ($canCreate)<x-ui.button :href="route('branches.create')">Add branch</x-ui.button>@endif</x-slot:actions>
 </x-ui.page-header>
 
 <form method="GET" class="card card-body mb-3" data-loading-form>
@@ -50,8 +50,15 @@
                         <td><x-ui.status-badge :active="$branch->is_active" /></td>
                         <td class="text-end text-nowrap">
                             <x-ui.button :href="route('branches.show', $branch)" variant="outline-secondary" size="sm">View</x-ui.button>
-                            <x-ui.button :href="route('branches.edit', $branch)" variant="outline-primary" size="sm">Edit</x-ui.button>
-                            @if ((int) $branch->warehouses_count === 0)
+                            @if ($canEdit)
+                                <x-ui.button :href="route('branches.edit', $branch)" variant="outline-primary" size="sm">Edit</x-ui.button>
+                                <form method="POST" action="{{ route('branches.status', $branch) }}" class="d-inline" data-confirm="{{ $branch->is_active ? 'Deactivate' : 'Activate' }} this branch?">
+                                    @csrf
+                                    <input type="hidden" name="is_active" value="{{ $branch->is_active ? '0' : '1' }}">
+                                    <button type="submit" class="btn btn-sm {{ $branch->is_active ? 'btn-outline-secondary' : 'btn-outline-success' }}">{{ $branch->is_active ? 'Deactivate' : 'Activate' }}</button>
+                                </form>
+                            @endif
+                            @if ($canDelete && $branch->branch_type !== 'head_office' && (int) $branch->warehouses_count === 0)
                                 <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#delete-branch-{{ $branch->id }}">Delete</button>
                             @endif
                         </td>
@@ -64,7 +71,7 @@
 </x-ui.table>
 
 @foreach ($branches as $branch)
-    @if ((int) $branch->warehouses_count === 0)
+    @if ($canDelete && $branch->branch_type !== 'head_office' && (int) $branch->warehouses_count === 0)
         <x-ui.modal id="delete-branch-{{ $branch->id }}" title="Delete branch?">
             <p class="mb-0">Delete <strong>{{ $branch->branch_name }}</strong> ({{ $branch->branch_code }})? This action cannot be undone.</p>
             <x-slot:footer>

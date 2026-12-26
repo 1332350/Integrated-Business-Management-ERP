@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 
 #[Fillable([
     'branch_code',
@@ -20,6 +21,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Branch extends Model
 {
+    protected static function booted(): void
+    {
+        static::creating(function (Branch $branch): void {
+            if (Schema::hasColumn('branches', 'tenant_id')
+                && $branch->tenant_id === null
+                && $branch->company) {
+                $branch->tenant_id = $branch->company->tenant_id;
+            }
+        });
+    }
+
     public const TYPES = [
         'head_office' => 'Head Office',
         'retail_shop' => 'Retail Shop',

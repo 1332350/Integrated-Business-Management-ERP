@@ -169,6 +169,34 @@ class CompanyBranchManagementTest extends TestCase
         $this->assertDatabaseHas('branches', ['id' => $branch->id]);
     }
 
+    public function test_branch_and_warehouse_status_changes_are_audited(): void
+    {
+        $administrator = $this->administrator();
+        $branch = $this->createBranch();
+        $warehouse = $branch->warehouses()->create([
+            'warehouse_code' => 'WHSTATUS',
+            'warehouse_name' => 'Status Warehouse',
+            'warehouse_type' => 'main',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($administrator)
+            ->post(route('branches.status', $branch), ['is_active' => false])
+            ->assertRedirect();
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'company.branch.status_changed',
+            'target_id' => $branch->id,
+        ]);
+
+        $this->post(route('warehouses.status', $warehouse), ['is_active' => false])
+            ->assertRedirect();
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'branch.warehouse.status_changed',
+            'target_id' => $warehouse->id,
+        ]);
+        $this->assertSame('main', $warehouse->fresh()->warehouse_type);
+    }
+
     public function test_initial_locations_seed_idempotently_and_warehouse_belongs_to_head_office(): void
     {
         Company::query()->create([

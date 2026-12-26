@@ -8,6 +8,45 @@
 </x-ui.page-header>
 
 <div class="alert alert-info">Role permissions are inherited by default. An explicit Deny takes precedence over role grants; protected ownership permissions cannot be overridden. Permission changes are audited.</div>
+<form method="POST" action="{{ route('users.branch-permissions.update', $target) }}" class="card mb-4" data-loading-form>
+    @csrf
+    @method('PUT')
+    <div class="card-header bg-white"><h2 class="h6 mb-0">Shop-scoped permissions</h2></div>
+    <div class="card-body">
+        @forelse ($branches->whereIn('id', $assignedBranchIds) as $branch)
+            <details class="border rounded p-3 mb-3" open>
+                <summary class="fw-semibold">{{ $branch->branch_name }} · {{ $branch->branch_code }}</summary>
+                <div class="row g-2 mt-2">
+                    @foreach ($modules as $module)
+                        <div class="col-md-6">
+                            <details class="border rounded p-2">
+                                <summary class="small fw-semibold">{{ $module->name }}</summary>
+                                <div class="mt-2">
+                                    @foreach ($module->permissions as $permission)
+                                        @if (in_array((int) $permission->id, $delegablePermissionIds, true))
+                                            @php
+                                                $assignment = $branchAssignments->get($branch->id.'-'.$permission->id);
+                                            @endphp
+                                            <label class="d-block small mb-1">
+                                                <input type="checkbox" name="branch_permissions[{{ $branch->id }}][]"
+                                                    value="{{ $permission->id }}"
+                                                    @checked(old("branch_permissions.{$branch->id}", $assignment ? [$permission->id] : []) && in_array((string) $permission->id, (array) old("branch_permissions.{$branch->id}", $assignment ? [$permission->id] : []), true))>
+                                                {{ $permission->name }}
+                                            </label>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            </details>
+                        </div>
+                    @endforeach
+                </div>
+            </details>
+        @empty
+            <div class="text-body-secondary">Assign at least one branch before configuring shop-scoped permissions.</div>
+        @endforelse
+    </div>
+    <div class="card-footer bg-white d-flex justify-content-end"><button class="btn btn-primary" type="submit" @disabled($branches->whereIn('id', $assignedBranchIds)->isEmpty())>Save shop permissions</button></div>
+</form>
 <form method="POST" action="{{ route('users.permission-overrides.update', $target) }}" data-loading-form>
     @csrf
     @method('PUT')

@@ -23,6 +23,10 @@ class TenantContextService
      */
     public function availableFor(User $user): Collection
     {
+        if ($user->is_admin) {
+            return collect();
+        }
+
         return Tenant::query()
             ->where('status', 'active')
             ->whereHas('memberships', function (Builder $query) use ($user): void {

@@ -10,10 +10,13 @@ use Illuminate\View\View;
 
 class TenantContextController extends Controller
 {
-    public function index(Request $request, TenantContextService $tenants): View
+    public function index(Request $request, TenantContextService $tenants): View|RedirectResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
+        if ($tenants->availableFor($user)->isEmpty()) {
+            return redirect()->route('account.access');
+        }
 
         return view('tenants.context', [
             'tenants' => $tenants->availableFor($user),

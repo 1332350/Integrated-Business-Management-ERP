@@ -32,25 +32,118 @@
                     <div class="col-md-6"><label for="account_expires_at" class="form-label">Account expiry</label><input id="account_expires_at" name="account_expires_at" type="date" min="{{ now()->addDay()->toDateString() }}" value="{{ old('account_expires_at') }}" class="form-control"><div class="form-text">Leave blank for no scheduled expiry.</div></div>
                 </div></div>
             </section>
+            @if ($canManageBranches || $canManageWarehouses)
+            <section class="card mb-3">
+                <div class="card-header bg-white"><h2 class="h6 mb-0">BRANCH &amp; LOCATION ACCESS</h2></div>
+                <div class="card-body">
+                    @if ($canManageBranches)
+                    <div class="mb-3">
+                        <label for="company_id" class="form-label">Company</label>
+                        <select id="company_id" name="company_id" class="form-select @error('company_id') is-invalid @enderror">
+                            <option value="">Select company</option>
+                            @foreach ($companies as $company)
+                                <option value="{{ $company->id }}" @selected((string) old('company_id') === (string) $company->id)>{{ $company->name }} · {{ $company->company_code }}</option>
+                            @endforeach
+                        </select>
+                        @error('company_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="table-responsive mb-3">
+                        <table class="table align-middle">
+                            <thead><tr><th>Branch / shop</th><th>Access level</th></tr></thead>
+                            <tbody>
+                            @foreach ($branches as $branch)
+                                <tr data-company-id="{{ $branch->company_id }}">
+                                    <td><strong>{{ $branch->branch_name }}</strong><small class="d-block text-body-secondary">{{ $branch->branch_code }}</small></td>
+                                    <td>
+                                        <select name="branch_access[{{ $branch->id }}]" class="form-select form-select-sm">
+                                            <option value="">No access</option>
+                                            <option value="read_only" @selected(old("branch_access.{$branch->id}") === 'read_only')>Read only</option>
+                                            <option value="manage" @selected(old("branch_access.{$branch->id}") === 'manage')>Manage</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="default_branch_id" class="form-label">Default Branch</label>
+                            <select id="default_branch_id" name="default_branch_id" class="form-select @error('default_branch_id') is-invalid @enderror">
+                                <option value="">No default branch</option>
+                                @foreach ($branches as $branch)<option value="{{ $branch->id }}" @selected((string) old('default_branch_id') === (string) $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>@endforeach
+                            </select>
+                            @error('default_branch_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                    @error('branch_access')<div class="text-danger small">{{ $message }}</div>@enderror
+                    @endif
+                    @if ($canManageWarehouses)
+                    <div class="table-responsive mb-3">
+                        <table class="table align-middle">
+                            <thead><tr><th>Warehouse</th><th>Branch</th><th>Access level</th></tr></thead>
+                            <tbody>
+                            @foreach ($warehouses as $warehouse)
+                                <tr data-branch-id="{{ $warehouse->branch_id }}">
+                                    <td><strong>{{ $warehouse->warehouse_name }}</strong><small class="d-block text-body-secondary">{{ $warehouse->warehouse_code }}</small></td>
+                                    <td>{{ $warehouse->branch?->branch_name }}</td>
+                                    <td>
+                                        <select name="warehouse_access[{{ $warehouse->id }}]" class="form-select form-select-sm">
+                                            <option value="">No access</option>
+                                            <option value="read_only" @selected(old("warehouse_access.{$warehouse->id}") === 'read_only')>Read only</option>
+                                            <option value="manage" @selected(old("warehouse_access.{$warehouse->id}") === 'manage')>Manage</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="default_warehouse_id" class="form-label">Default Warehouse</label>
+                        <select id="default_warehouse_id" name="default_warehouse_id" class="form-select @error('default_warehouse_id') is-invalid @enderror">
+                            <option value="">No default warehouse</option>
+                            @foreach ($warehouses as $warehouse)<option value="{{ $warehouse->id }}" @selected((string) old('default_warehouse_id') === (string) $warehouse->id)>{{ $warehouse->warehouse_code }} · {{ $warehouse->warehouse_name }}</option>@endforeach
+                        </select>
+                        @error('default_warehouse_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    @error('warehouse_access')<div class="text-danger small">{{ $message }}</div>@enderror
+                    @endif
+                </div>
+            </section>
+            @endif
         </div>
         <div class="col-xl-4">
             <section class="card mb-3">
-                <div class="card-header bg-white"><h2 class="h6 mb-0">Assign roles <span class="text-danger">*</span></h2></div>
+                <div class="card-header bg-white"><h2 class="h6 mb-0">Assign permissions</h2></div>
                 <div class="card-body">
-                    <p class="small text-body-secondary">Only roles whose permissions you are authorized to delegate are listed.</p>
-                    @forelse ($roles as $role)
-                        <label class="border rounded p-3 d-block mb-2">
-                            <span class="d-flex gap-2 align-items-start">
-                                <input type="checkbox" class="form-check-input mt-1" name="role_ids[]" value="{{ $role->id }}" @checked(in_array((string) $role->id, old('role_ids', []), true))>
-                                <span><strong>{{ $role->name }}</strong><small class="d-block text-body-secondary">{{ $role->description ?: $role->category ?: $role->code }}</small>
-                                    <small class="d-block mt-1">{{ $role->permissions->count() }} permissions</small></span>
-                            </span>
-                        </label>
-                    @empty
-                        <div class="alert alert-warning mb-0">Create and configure a role before inviting users.</div>
-                    @endforelse
-                    @error('role_ids')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
-                    @error('role_ids.*')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
+                    <p class="small text-body-secondary">Assign permissions independently for each selected shop. Role assignment is optional.</p>
+                    @foreach ($branches as $branch)
+                        <details class="border rounded p-2 mb-2" @if(old("branch_access.{$branch->id}")) open @endif>
+                            <summary class="fw-semibold">{{ $branch->branch_name }} · {{ $branch->branch_code }}</summary>
+                            <div class="mt-2">
+                                @foreach ($modules as $module)
+                                    <details class="mb-2">
+                                        <summary class="small fw-semibold">{{ $module->name }}</summary>
+                                        <div class="mt-2">
+                                            @foreach ($module->permissions as $permission)
+                                                @if (in_array((int) $permission->id, $delegablePermissionIds, true))
+                                                    <label class="d-block small mb-1">
+                                                        <input type="checkbox"
+                                                            name="branch_permissions[{{ $branch->id }}][]"
+                                                            value="{{ $permission->id }}"
+                                                            @checked(in_array((string) $permission->id, old("branch_permissions.{$branch->id}", []), true))>
+                                                        {{ $permission->name }}
+                                                    </label>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    </details>
+                                @endforeach
+                            </div>
+                        </details>
+                    @endforeach
+                    @error('branch_permissions')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
                 </div>
             </section>
             <div class="alert alert-info small">The invitee will choose their own password through a one-time link. No password is sent or stored in plain text.</div>

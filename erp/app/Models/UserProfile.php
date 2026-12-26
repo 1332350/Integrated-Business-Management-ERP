@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
+    'user_id',
     'first_name',
     'last_name',
     'display_name',
@@ -16,6 +17,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class UserProfile extends Model
 {
+    protected $primaryKey = 'user_id';
+
+    public $incrementing = false;
+
+    protected $keyType = 'int';
+
     protected function casts(): array
     {
         return [
@@ -25,6 +32,6 @@ class UserProfile extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_id', 'id');
     }
 }

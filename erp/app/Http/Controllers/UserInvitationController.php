@@ -56,7 +56,10 @@ class UserInvitationController extends Controller
             'account_expires_at' => $target->tenantMemberships()->where('tenant_id', $tenant->id)->value('account_expires_at'),
         ]);
 
-        return back()->with('status', "Invitation resent to {$newInvitation->email}.");
+        return back()
+            ->with('status', "One-time invitation link generated for {$newInvitation->email}. Copy it before leaving this page.")
+            ->with('invitation_url', $newInvitation->invitationUrlForCreation)
+            ->with('invitation_expires_at', $newInvitation->expires_at->toIso8601String());
     }
 
     public function revoke(Request $request, int $invitation): RedirectResponse
@@ -98,7 +101,12 @@ class UserInvitationController extends Controller
             ->whereNull('accepted_at')->whereNull('revoked_at')
             ->where('expires_at', '>', now())->first();
 
-        abort_unless($invitation, 404, 'This invitation is invalid or has expired.');
+        abort_unless(
+            $invitation
+                && hash_equals($invitation->token_hash, hash('sha256', $token)),
+            404,
+            'This invitation is invalid or has expired.',
+        );
 
         return $invitation->load('tenant');
     }

@@ -9,25 +9,221 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Models\UserSecuritySetting;
-use App\Notifications\UserInvitationNotification;
+use App\Models\Company;
+use App\Models\Branch;
 use App\Services\LoginAttemptService;
 use App\Services\PermissionService;
+use App\Services\UserInvitationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class UserInvitationFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_tenant_admin_can_invite_user_and_invitee_can_accept_without_plaintext_token_storage(): void
+    public function test_role_free_invitation_applies_permissions_only_for_assigned_branch(): void
+    {
+        [$tenant, $administrator, $inviteeRole] = $this->userAdministrator();
+        $company = $tenant->companies()->create([
+            'company_code' => 'SHOP-ROLE-FREE',
+            'name' => 'Role Free Company',
+        ]);
+        $shopOne = $company->branches()->create([
+            'branch_code' => 'SHOP-01',
+            'branch_name' => 'Shop 01',
+            'branch_type' => 'retail_shop',
+            'tenant_id' => $tenant->id,
+        ]);
+        $shopTwo = $company->branches()->create([
+            'branch_code' => 'SHOP-02',
+            'branch_name' => 'Shop 02',
+            'branch_type' => 'retail_shop',
+            'tenant_id' => $tenant->id,
+        ]);
+        $crmModule = PermissionModule::query()->firstOrCreate(
+            ['scope' => 'tenant', 'code' => 'crm-test'],
+            ['name' => 'CRM Test'],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['scope' => 'tenant', 'code' => 'crm.customers.view'],
+            [
+                'permission_module_id' => $crmModule->id,
+                'name' => 'View Customers',
+                'action' => 'view',
+            ],
+        );
+        $administratorRoleId = DB::table('user_roles')
+            ->where('tenant_id', $tenant->id)
+            ->where('user_id', $administrator->id)
+            ->value('role_id');
+        DB::table('role_permissions')->insertOrIgnore([
+            'role_id' => $administratorRoleId,
+            'permission_id' => $permission->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->assertNotNull($permission);
+
+        $invitation = app(UserInvitationService::class)->invite($tenant, $administrator, [
+            'email' => 'role-free@example.test',
+            'first_name' => 'Role',
+            'last_name' => 'Free',
+            'role_ids' => [],
+            'company_id' => $company->id,
+            'branch_permissions' => [
+                $shopOne->id => [$permission->id],
+            ],
+        ]);
+
+        $this->assertDatabaseMissing('user_roles', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $invitation->user_id,
+        ]);
+
+        $pending = DB::table('user_invitation_permission_assignments')
+            ->where('invitation_id', $invitation->id)
+            ->first();
+        $this->assertNotNull($pending);
+        $this->assertSame($shopOne->id, (int) $pending->branch_id);
+
+        DB::table('user_branch_access')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $invitation->user_id,
+            'company_id' => $company->id,
+            'branch_id' => $shopOne->id,
+            'access_level' => 'manage',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('user_access_policies')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $invitation->user_id,
+            'all_branches' => false,
+            'all_branches_read_only' => true,
+            'default_branch_id' => $shopOne->id,
+            'default_branch_company_id' => $company->id,
+            'all_warehouses' => false,
+            'all_warehouses_read_only' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $plainToken = $invitation->plainTokenForCreation;
+        $this->assertIsString($plainToken);
+        $invitee = $invitation->user;
+
+        app(UserInvitationService::class)->accept($plainToken, 'StrongPassword123');
+
+        $this->assertDatabaseHas('user_branch_permission_assignments', [
+            'tenant_id' => $tenant->id,
+            'company_id' => $company->id,
+            'user_id' => $invitee->id,
+            'branch_id' => $shopOne->id,
+            'permission_id' => $permission->id,
+            'effect' => 'allow',
+        ]);
+        $this->assertDatabaseMissing('user_branch_permission_assignments', [
+            'tenant_id' => $tenant->id,
+            'branch_id' => $shopTwo->id,
+            'permission_id' => $permission->id,
+        ]);
+        $this->assertTrue(app(PermissionService::class)->allowsForBranch(
+            $invitee,
+            $tenant,
+            $shopOne->id,
+            'crm.customers.view',
+        ));
+        $this->assertFalse(app(PermissionService::class)->allowsForBranch(
+            $invitee,
+            $tenant,
+            $shopTwo->id,
+            'crm.customers.view',
+        ));
+    }
+
+    public function test_manual_invitation_link_requires_no_email_and_is_rejected_when_invalid_expired_revoked_or_reused(): void
     {
         [$tenant, $administrator, $inviteeRole] = $this->userAdministrator();
         Notification::fake();
+        Queue::fake();
 
+        $response = $this->actingAs($administrator)
+            ->withSession(['active_tenant_id' => $tenant->id])
+            ->post(route('users.store'), [
+                'first_name' => 'Manual',
+                'last_name' => 'Invite',
+                'email' => 'manual@example.test',
+                'role_ids' => [$inviteeRole->id],
+            ]);
+
+        $response->assertRedirect(route('users.invitations.index'));
+        $url = $response->getSession()->get('invitation_url');
+        $this->assertIsString($url);
+        $plainToken = basename(parse_url($url, PHP_URL_PATH));
+        $this->assertSame(64, strlen($plainToken));
+        $invitation = UserInvitation::query()->where('email', 'manual@example.test')->firstOrFail();
+        $this->assertSame(hash('sha256', $plainToken), $invitation->token_hash);
+        $this->assertDatabaseMissing('user_invitations', ['email' => 'manual@example.test', 'token_hash' => $plainToken]);
+        Notification::assertNothingSent();
+        Queue::assertNothingPushed();
+
+        auth()->logout();
+        $this->get(route('user-invitations.accept', str_repeat('a', 64)))
+            ->assertNotFound();
+
+        $this->get(route('user-invitations.accept', $plainToken))->assertOk();
+        $this->post(route('user-invitations.accept.store', $plainToken), [
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertRedirect(route('tenant.dashboard'));
+        $this->get(route('user-invitations.accept', $plainToken))->assertRedirect();
+        auth()->logout();
+
+        $expired = $this->createInvitationForStatusTest($tenant, $administrator, $inviteeRole, 'expired@example.test');
+        $expired->forceFill(['expires_at' => now()->subMinute()])->save();
+        $expiredToken = bin2hex(random_bytes(32));
+        $expired->forceFill(['token_hash' => hash('sha256', $expiredToken)])->save();
+        $this->get(route('user-invitations.accept', $expiredToken))->assertNotFound();
+
+        $revoked = $this->createInvitationForStatusTest($tenant, $administrator, $inviteeRole, 'revoked@example.test');
+        $revokedToken = bin2hex(random_bytes(32));
+        $revoked->forceFill([
+            'token_hash' => hash('sha256', $revokedToken),
+            'revoked_at' => now(),
+        ])->save();
+        $this->get(route('user-invitations.accept', $revokedToken))->assertNotFound();
+    }
+
+    public function test_profile_is_created_through_user_relationship_with_user_id_primary_key(): void
+    {
+        $user = User::factory()->create();
+
+        $profile = $user->profile()->create([
+            'first_name' => 'Avery',
+            'last_name' => 'Chen',
+            'display_name' => 'Avery Chen',
+            'mobile_number' => '+6500000000',
+        ]);
+
+        $this->assertSame($user->id, $profile->user_id);
+        $this->assertSame($user->id, $profile->getKey());
+        $this->assertFalse($profile->incrementing);
+        $this->assertSame('user_id', $profile->getKeyName());
+        $this->assertDatabaseHas('user_profiles', [
+            'user_id' => $user->id,
+            'first_name' => 'Avery',
+            'last_name' => 'Chen',
+        ]);
+        $this->assertSame('Avery Chen', $user->fresh()->profile->display_name);
+    }
+
+    public function test_tenant_admin_can_invite_user_and_invitee_can_accept_without_plaintext_token_storage(): void
+    {
+        [$tenant, $administrator, $inviteeRole] = $this->userAdministrator();
         $response = $this->actingAs($administrator)
             ->withSession(['active_tenant_id' => $tenant->id])
             ->post(route('users.store'), [
@@ -42,7 +238,10 @@ class UserInvitationFlowTest extends TestCase
             ]);
 
         $response->assertRedirect(route('users.invitations.index'));
-        Notification::assertSentOnDemand(UserInvitationNotification::class);
+        $plainUrl = $response->getSession()->get('invitation_url');
+        $this->assertIsString($plainUrl);
+        $plainToken = basename(parse_url($plainUrl, PHP_URL_PATH));
+        $this->assertSame(64, strlen($plainToken));
         $this->get(route('users.dashboard'))->assertOk()->assertSee('User management');
         $this->get(route('users.index'))->assertOk()->assertSee('avery@example.test');
         $this->get(route('users.invitations.index'))->assertOk()->assertSee('avery@example.test');
@@ -54,14 +253,6 @@ class UserInvitationFlowTest extends TestCase
         $this->assertNotSame('Avery123456789', $invitee->getRawOriginal('password'));
         $this->assertStringNotContainsString('token', json_encode($invitation->toArray()) ?: '');
 
-        $plainToken = null;
-        Notification::assertSentOnDemand(UserInvitationNotification::class, function (UserInvitationNotification $notification) use (&$plainToken): bool {
-            $mail = $notification->toMail(new AnonymousNotifiable);
-            $plainToken = basename(parse_url($mail->actionUrl, PHP_URL_PATH));
-
-            return true;
-        });
-        $this->assertIsString($plainToken);
         $this->assertSame(hash('sha256', $plainToken), $invitation->token_hash);
 
         auth()->logout();
@@ -145,6 +336,16 @@ class UserInvitationFlowTest extends TestCase
             'user_id' => $user->id,
             'succeeded' => false,
             'event' => 'invalid_credentials',
+        ]);
+    }
+
+    private function createInvitationForStatusTest(Tenant $tenant, User $administrator, Role $role, string $email): UserInvitation
+    {
+        return app(UserInvitationService::class)->invite($tenant, $administrator, [
+            'email' => $email,
+            'first_name' => 'Status',
+            'last_name' => 'Test',
+            'role_ids' => [$role->id],
         ]);
     }
 

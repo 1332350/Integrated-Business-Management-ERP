@@ -7,8 +7,8 @@ use App\Http\Requests\TenantCompanyProfileRequest;
 use App\Models\Company;
 use App\Models\Tenant;
 use App\Services\AuditService;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use RuntimeException;
@@ -79,7 +79,7 @@ class CompanyController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($company->id);
             $oldValues = $company->only([
-                'company_code', 'name', 'registration_number', 'vat_registration_number',
+                'company_code', 'name', 'legal_name', 'default_language', 'registration_number', 'vat_registration_number',
                 'address', 'telephone', 'email', 'website', 'currency_code',
                 'tax_enabled', 'tax_name', 'tax_rate',
             ]);

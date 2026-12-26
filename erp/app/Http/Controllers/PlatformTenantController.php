@@ -10,9 +10,11 @@ use App\Models\UserInvitation;
 use App\Models\Warehouse;
 use App\Services\AuditService;
 use App\Services\TenantOnboardingService;
+use App\Services\UserInvitationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
@@ -157,6 +159,9 @@ class PlatformTenantController extends Controller
             $branch = new Branch($validated);
             $branch->branch_type = 'head_office';
             $branch->company()->associate($company);
+            if (Schema::hasColumn('branches', 'tenant_id')) {
+                $branch->tenant_id = $tenant->id;
+            }
             $branch->created_by = $actor->id;
             $branch->updated_by = $actor->id;
             $branch->save();
@@ -192,6 +197,9 @@ class PlatformTenantController extends Controller
 
             $branch = new Branch($validated);
             $branch->company()->associate($companyRecord);
+            if (Schema::hasColumn('branches', 'tenant_id')) {
+                $branch->tenant_id = $tenant->id;
+            }
             $branch->created_by = $actor->id;
             $branch->updated_by = $actor->id;
             $branch->save();
@@ -218,8 +226,29 @@ class PlatformTenantController extends Controller
         $branchRecord = $companyRecord->branches()->findOrFail($branch);
         $this->normalizeWarehouseCode($request);
         $validated = $request->validate([
-            'warehouse_code' => ['required', 'string', 'max:24', 'alpha_dash:ascii', 'unique:warehouses,warehouse_code'],
+            'warehouse_code' => [
+                'required',
+                'string',
+                'max:24',
+                'alpha_dash:ascii',
+                Rule::unique('warehouses', 'warehouse_code')->where(
+                    function ($query) use ($tenant): void {
+                        if (Schema::hasColumn('warehouses', 'tenant_id')) {
+                            $query->where('tenant_id', $tenant->id);
+
+                            return;
+                        }
+
+                        $branchIds = DB::table('branches')
+                            ->join('companies', 'companies.id', '=', 'branches.company_id')
+                            ->where('companies.tenant_id', $tenant->id)
+                            ->select('branches.id');
+                        $query->whereIn('branch_id', $branchIds);
+                    },
+                ),
+            ],
             'warehouse_name' => ['required', 'string', 'max:160'],
+            'warehouse_type' => ['nullable', 'string', 'max:32'],
             'address' => ['nullable', 'string', 'max:5000'],
             'warehouse_manager' => ['nullable', 'string', 'max:160'],
             'is_active' => ['nullable', 'boolean'],
@@ -233,6 +262,9 @@ class PlatformTenantController extends Controller
                 'is_active' => (bool) ($validated['is_active'] ?? true),
             ]);
             $warehouse->branch()->associate($branchRecord);
+            if (Schema::hasColumn('warehouses', 'tenant_id')) {
+                $warehouse->tenant_id = $tenant->id;
+            }
             $warehouse->save();
 
             $audit->record(null, $actor, 'branch.warehouse.created', 'platform_tenants', $warehouse, null, [
@@ -275,11 +307,41 @@ class PlatformTenantController extends Controller
         return redirect()->route('platform.tenants.show', $tenant)->with('status', 'Tenant status updated.');
     }
 
+    public function setCompanyStatus(Request $request, int $tenant, int $company, AuditService $audit): RedirectResponse
+    {
+        $actor = $this->ensureSuperAdmin($request);
+        $tenant = Tenant::query()->findOrFail($tenant);
+        $validated = $request->validate([
+            'is_active' => ['required', 'boolean'],
+        ]);
+
+        $company = DB::transaction(function () use ($tenant, $company, $validated, $actor, $audit): Company {
+            $company = Company::query()
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->findOrFail($company);
+            $oldStatus = $company->is_active;
+            $company->is_active = (bool) $validated['is_active'];
+            $company->save();
+            if ($oldStatus !== $company->is_active) {
+                $audit->record(null, $actor, 'tenant.company.status_changed', 'platform_tenants', $company, [
+                    'is_active' => $oldStatus,
+                ], [
+                    'is_active' => $company->is_active,
+                ]);
+            }
+
+            return $company;
+        });
+
+        return redirect()->route('platform.tenants.show', $tenant)
+            ->with('status', 'Company status updated.');
+    }
+
     public function storeCompany(Request $request, int $tenant, AuditService $audit): RedirectResponse
     {
         $actor = $this->ensureSuperAdmin($request);
         $tenant = Tenant::query()->findOrFail($tenant);
-        abort_if($tenant->companies()->exists(), 409, 'A company profile already exists for this tenant.');
         if (is_string($request->input('company_code'))) {
             $request->merge(['company_code' => strtoupper(trim($request->input('company_code')))]);
         }
@@ -288,7 +350,15 @@ class PlatformTenantController extends Controller
         }
 
         $validated = $request->validate([
-            'company_code' => ['required', 'string', 'max:24', 'alpha_dash:ascii', 'unique:companies,company_code'],
+            'company_code' => [
+                'required',
+                'string',
+                'max:24',
+                'alpha_dash:ascii',
+                Rule::unique('companies', 'company_code')->where(
+                    fn ($query) => $query->where('tenant_id', $tenant->id),
+                ),
+            ],
             'name' => ['required', 'string', 'max:160'],
             'email' => ['nullable', 'email', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:40'],
@@ -314,7 +384,6 @@ class PlatformTenantController extends Controller
 
         $company = DB::transaction(function () use ($tenant, $validated, $actor, $audit): Company {
             $tenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->id);
-            abort_if($tenant->companies()->exists(), 409, 'A company profile already exists for this tenant.');
 
             $company = new Company($validated);
             $company->tenant()->associate($tenant);
@@ -356,7 +425,28 @@ class PlatformTenantController extends Controller
         ]);
 
         return redirect()->route('platform.tenants.show', $tenant)
-            ->with('status', "Company Owner invitation sent to {$invitation->email}.");
+            ->with('status', "Company Owner invitation created for {$invitation->email}. Copy and share the one-time link.")
+            ->with('owner_invitation_url', $invitation->invitationUrlForCreation)
+            ->with('owner_invitation_expires_at', $invitation->expires_at->toIso8601String());
+    }
+
+    public function revokeInitialOwner(
+        Request $request,
+        int $tenant,
+        int $invitation,
+        UserInvitationService $invitations,
+    ): RedirectResponse {
+        $actor = $this->ensureSuperAdmin($request);
+        $tenant = Tenant::query()->findOrFail($tenant);
+        $record = UserInvitation::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereHas('roles', fn ($query) => $query->where('roles.is_owner_role', true))
+            ->findOrFail($invitation);
+
+        $invitations->revokeOwnerInvitation($tenant, $actor, $record);
+
+        return redirect()->route('platform.tenants.show', $tenant)
+            ->with('status', 'Company Owner invitation revoked.');
     }
 
     private function ensureSuperAdmin(Request $request): User
@@ -392,8 +482,28 @@ class PlatformTenantController extends Controller
      */
     private function validateBranch(Request $request, bool $ordinaryBranch = false): array
     {
+        $tenantId = (int) $request->route('tenant');
         $rules = [
-            'branch_code' => ['required', 'string', 'max:24', 'alpha_dash:ascii', 'unique:branches,branch_code'],
+            'branch_code' => [
+                'required',
+                'string',
+                'max:24',
+                'alpha_dash:ascii',
+                Rule::unique('branches', 'branch_code')->where(
+                    function ($query) use ($tenantId): void {
+                        if (Schema::hasColumn('branches', 'tenant_id')) {
+                            $query->where('tenant_id', $tenantId);
+
+                            return;
+                        }
+
+                        $companyIds = DB::table('companies')
+                            ->where('tenant_id', $tenantId)
+                            ->select('id');
+                        $query->whereIn('company_id', $companyIds);
+                    },
+                ),
+            ],
             'branch_name' => ['required', 'string', 'max:160'],
             'address' => ['nullable', 'string', 'max:5000'],
             'contact_number' => ['nullable', 'string', 'max:40'],

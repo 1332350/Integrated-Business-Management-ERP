@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\Branch;
+use App\Models\Tenant;
+use App\Services\TenantContextService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,10 +24,14 @@ class BranchRequest extends FormRequest
         ]);
     }
 
-    public function rules(): array
+    public function rules(TenantContextService $tenants): array
     {
         $branch = $this->route('branch');
-        $branchCode = Rule::unique('branches', 'branch_code');
+        $tenant = $this->user() ? $tenants->current($this->user()) : null;
+        $branchCode = Rule::unique('branches', 'branch_code')
+            ->where(fn ($query) => $tenant instanceof Tenant
+                ? $query->where('tenant_id', $tenant->id)
+                : $query->whereNull('tenant_id'));
 
         if ($branch instanceof Branch) {
             $branchCode->ignore($branch->id);

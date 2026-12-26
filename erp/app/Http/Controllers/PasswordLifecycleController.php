@@ -4,13 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\DashboardRedirectService;
 use App\Services\PasswordLifecycleService;
 use App\Services\PasswordPolicyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use App\Services\TenantContextService;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -29,7 +29,7 @@ class PasswordLifecycleController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, DashboardRedirectService $dashboard): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -49,9 +49,6 @@ class PasswordLifecycleController extends Controller
         $this->passwordLifecycle->markChanged($user);
         $this->audit->record(null, $user, 'user.password.changed', 'users', $user);
 
-        $tenant = app(TenantContextService::class)->current($user);
-        $destination = $tenant ? route('tenant.dashboard') : ($user->is_admin ? route('erp.dashboard') : route('login'));
-
-        return redirect()->intended($destination)->with('status', 'Password changed successfully.');
+        return $dashboard->redirect($user)->with('status', 'Password changed successfully.');
     }
 }

@@ -38,7 +38,10 @@ class TenantCompanyProfileRequest extends FormRequest
         $user = $this->user();
         $tenant = $user instanceof User ? $tenants->current($user) : null;
         $companyId = $tenant instanceof Tenant ? $tenant->companies()->value('id') : null;
-        $companyCode = Rule::unique('companies', 'company_code');
+        $companyCode = Rule::unique('companies', 'company_code')
+            ->where(fn ($query) => $tenant instanceof Tenant
+                ? $query->where('tenant_id', $tenant->id)
+                : $query->whereNull('tenant_id'));
 
         if ($companyId !== null) {
             $companyCode->ignore($companyId);
@@ -47,6 +50,8 @@ class TenantCompanyProfileRequest extends FormRequest
         return [
             'company_code' => ['required', 'string', 'max:24', 'alpha_dash:ascii', $companyCode],
             'name' => ['required', 'string', 'max:160'],
+            'legal_name' => ['nullable', 'string', 'max:160'],
+            'default_language' => ['nullable', 'string', 'max:10'],
             'registration_number' => ['nullable', 'string', 'max:100'],
             'vat_registration_number' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string', 'max:5000'],

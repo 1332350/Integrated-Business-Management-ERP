@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\TenantContextService;
+use App\Services\LocationAccessService;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -48,11 +49,15 @@ class AppServiceProvider extends ServiceProvider
                     $layoutTenant = null;
                 } elseif ($useTenantContext) {
                     $layoutCompany = $layoutTenant->companies()->orderBy('company_code')->first();
-                    $layoutBranches = Branch::query()
+                    $authorizedBranches = Branch::query()
                         ->whereHas('company', fn ($query) => $query->where('tenant_id', $layoutTenant->id))
                         ->where('is_active', true)
                         ->orderBy('branch_code')
                         ->get(['id', 'company_id', 'branch_code', 'branch_name']);
+                    $locations = app(LocationAccessService::class);
+                    $layoutBranches = $authorizedBranches->filter(
+                        fn (Branch $branch) => $locations->canAccessBranch($user, $layoutTenant, $branch),
+                    )->values();
                 } elseif ($user->is_admin) {
                     $layoutCompany = Company::query()->first();
                     $layoutBranches = Branch::query()

@@ -24,7 +24,11 @@ class RequireTenantPermission
 
         $tenant = $this->tenants->current($user);
         abort_unless($tenant instanceof Tenant, 403, 'An active tenant context is required.');
-        abort_unless($this->permissions->allows($user, $tenant, $permission), 403);
+        $activeBranchId = (int) $request->session()->get('active_branch_id');
+        $allowed = $activeBranchId > 0
+            ? $this->permissions->allowsForBranch($user, $tenant, $activeBranchId, $permission)
+            : $this->permissions->allows($user, $tenant, $permission);
+        abort_unless($allowed, 403);
 
         $request->attributes->set('tenant', $tenant);
 
