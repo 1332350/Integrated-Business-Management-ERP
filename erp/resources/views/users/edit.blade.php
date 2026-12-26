@@ -37,6 +37,52 @@
                 </div>
             </section>
         </div>
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h2 class="h6 mb-0">Branch &amp; location access</h2>
+                    @if ($canManageBranches)<a class="btn btn-sm btn-outline-primary" href="{{ route('users.branch-access.edit', $target) }}">Manage</a>@endif
+                </div>
+                <div class="card-body">
+                    @if ($accessPolicy?->all_branches)
+                        <strong>All active branches</strong>
+                        <small class="d-block text-body-secondary">{{ $accessPolicy->all_branches_read_only ? 'Read only' : 'Manage' }}</small>
+                    @else
+                        @forelse ($branchAccess as $access)
+                            <div class="d-flex justify-content-between gap-2 mb-2">
+                                <span>{{ $access->branch?->branch_name ?: 'Branch unavailable' }}</span>
+                                <span class="small text-body-secondary">{{ str($access->access_level)->replace('_',' ')->title() }}</span>
+                            </div>
+                        @empty
+                            <div class="text-body-secondary">No branch access assigned.</div>
+                        @endforelse
+                    @endif
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="card h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h2 class="h6 mb-0">Warehouse access</h2>
+                    @if ($canManageWarehouses)<a class="btn btn-sm btn-outline-primary" href="{{ route('users.warehouse-access.edit', $target) }}">Manage</a>@endif
+                </div>
+                <div class="card-body">
+                    @if ($accessPolicy?->all_warehouses)
+                        <strong>All active warehouses</strong>
+                        <small class="d-block text-body-secondary">{{ $accessPolicy->all_warehouses_read_only ? 'Read only' : 'Manage' }}</small>
+                    @else
+                        @forelse ($warehouseAccess as $access)
+                            <div class="d-flex justify-content-between gap-2 mb-2">
+                                <span>{{ $access->warehouse?->warehouse_name ?: 'Warehouse unavailable' }}</span>
+                                <span class="small text-body-secondary">{{ str($access->access_level)->replace('_',' ')->title() }}</span>
+                            </div>
+                        @empty
+                            <div class="text-body-secondary">No warehouse access assigned.</div>
+                        @endforelse
+                    @endif
+                </div>
+            </section>
+        </div>
         <div class="col-12 d-flex justify-content-end gap-2">
             <x-ui.button :href="route('users.show', $target)" variant="outline-secondary">Cancel</x-ui.button>
             <button class="btn btn-primary" type="submit">Save changes</button>

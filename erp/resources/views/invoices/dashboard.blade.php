@@ -1,0 +1,7 @@
+@extends('layouts.app')
+@section('title','Invoice Dashboard')
+@section('content')
+<x-ui.page-header title="Invoice dashboard" subtitle="Issued billing totals are not revenue or accounts receivable balances."/><x-slot:actions><a class="btn btn-primary" href="{{ route('invoices.create') }}">Create invoice</a></x-slot:actions>
+<div class="row g-3 mb-4">@foreach(['Draft'=>$draft_count,'Issued'=>$issued_count,'Partially paid'=>$partially_paid_count,'Paid'=>$paid_count,'Overdue'=>$overdue_count,'Cancelled'=>$cancelled_count,'Credited'=>$credited_count] as $label=>$value)<div class="col-6 col-xl-2"><div class="card erp-card h-100"><div class="card-body"><div class="small text-body-secondary">{{ $label }}</div><div class="fs-3 fw-semibold">{{ $value }}</div></div></div></div>@endforeach</div>
+<div class="card erp-card"><div class="card-header bg-white fw-semibold">Recent invoices</div><x-ui.table><thead><tr><th>Number</th><th>Customer</th><th>Status</th><th>Total</th></tr></thead><tbody>@forelse($recent as $invoice)<tr><td><a href="{{ route('invoices.show',$invoice) }}">{{ $invoice->invoice_number }}</a></td><td>{{ $invoice->customer->name }}</td><td>{{ str_replace('_',' ',ucfirst($invoice->status)) }}</td><td>{{ number_format((float)$invoice->grand_total,2) }} {{ $invoice->currency }}</td></tr>@empty<tr><td colspan="4" class="text-center text-body-secondary py-4">No invoices.</td></tr>@endforelse</tbody></x-ui.table></div>
+@endsection

@@ -1,0 +1,8 @@
+@extends('layouts.app')
+@section('title','Sales Order Dashboard')
+@section('content')
+<x-ui.page-header title="Sales Order dashboard" subtitle="Sales order pipeline; values are not recognized revenue."><x-slot:actions><a class="btn btn-primary" href="{{ route('sales-orders.create') }}">Create Sales Order</a></x-slot:actions></x-ui.page-header>
+<div class="row g-3 mb-4">@foreach(['Draft'=>$draft_count,'Pending'=>$pending_approval_count,'Approved'=>$approved_count,'Confirmed'=>$confirmed_count,'Cancelled'=>$cancelled_count,'Closed'=>$closed_count] as $label=>$value)<div class="col-6 col-xl-2"><div class="card erp-card h-100"><div class="card-body"><div class="small text-body-secondary">{{ $label }}</div><div class="fs-3 fw-semibold">{{ $value }}</div></div></div></div>@endforeach</div>
+<div class="card erp-card mb-3"><div class="card-body"><div class="small text-body-secondary">Order value (excluding cancelled)</div><div class="fs-4 fw-semibold">{{ number_format((float)$value_total,2) }}</div></div></div>
+<div class="card erp-card"><div class="card-header bg-white fw-semibold">Recent Sales Orders</div><x-ui.table><thead><tr><th>Number</th><th>Customer</th><th>Status</th><th>Total</th></tr></thead><tbody>@forelse($recent as $order)<tr><td><a href="{{ route('sales-orders.show',$order) }}">{{ $order->sales_order_number }}</a></td><td>{{ $order->customer->name }}</td><td>{{ str_replace('_',' ',ucfirst($order->status)) }}</td><td>{{ number_format((float)$order->grand_total,2) }} {{ $order->currency }}</td></tr>@empty<tr><td colspan="4" class="text-center text-body-secondary py-4">No Sales Orders.</td></tr>@endforelse</tbody></x-ui.table></div>
+@endsection

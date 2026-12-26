@@ -13,6 +13,11 @@
                 <input id="warehouse_name" name="warehouse_name" value="{{ old('warehouse_name', $warehouse->warehouse_name) }}" class="form-control @error('warehouse_name') is-invalid @enderror" maxlength="160" required>
                 @error('warehouse_name') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
+            <div class="col-md-4">
+                <label for="warehouse_type" class="form-label">Warehouse type</label>
+                <input id="warehouse_type" name="warehouse_type" value="{{ old('warehouse_type', $warehouse->warehouse_type) }}" class="form-control @error('warehouse_type') is-invalid @enderror" maxlength="32" placeholder="Main, Transit, Cold storage">
+                @error('warehouse_type') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            </div>
             <div class="col-md-6">
                 <label for="branch_id" class="form-label">Branch <span class="text-danger">*</span></label>
                 <select id="branch_id" name="branch_id" class="form-select @error('branch_id') is-invalid @enderror" required>

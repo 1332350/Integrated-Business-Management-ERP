@@ -21,6 +21,16 @@
                 @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-6">
+                <label for="legal_name" class="form-label">Legal company name</label>
+                <input id="legal_name" name="legal_name" value="{{ old('legal_name', $company?->legal_name) }}" class="form-control @error('legal_name') is-invalid @enderror" maxlength="160">
+                @error('legal_name') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            </div>
+            <div class="col-md-6">
+                <label for="default_language" class="form-label">Default language</label>
+                <input id="default_language" name="default_language" value="{{ old('default_language', $company?->default_language ?? 'en') }}" class="form-control @error('default_language') is-invalid @enderror" maxlength="10" placeholder="en">
+                @error('default_language') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            </div>
+            <div class="col-md-6">
                 <label for="registration_number" class="form-label">Registration number</label>
                 <input id="registration_number" name="registration_number" value="{{ old('registration_number', $company?->registration_number) }}" class="form-control @error('registration_number') is-invalid @enderror" maxlength="100">
                 @error('registration_number') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -94,7 +104,7 @@
         </div>
     </div>
     <div class="card-footer bg-white d-flex justify-content-between">
-        <x-ui.button :href="route($tenantProfile ? 'tenant.dashboard' : 'erp.dashboard')" variant="outline-secondary">Cancel</x-ui.button>
+        <x-ui.button :href="route($tenantProfile ? 'tenant.dashboard' : 'dashboard')" variant="outline-secondary">Cancel</x-ui.button>
         <x-ui.button type="submit" :loading="true">Save company profile</x-ui.button>
     </div>
 </form>

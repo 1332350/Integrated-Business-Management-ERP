@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
-use App\Services\TenantContextService;
+use App\Services\DashboardRedirectService;
 use App\Services\UserSessionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +19,7 @@ class AuthenticatedSessionController extends Controller
         return view('auth.login');
     }
 
-    public function store(LoginRequest $request, TenantContextService $tenants): RedirectResponse
+    public function store(LoginRequest $request, DashboardRedirectService $dashboard): RedirectResponse
     {
         $request->authenticate();
 
@@ -28,21 +28,7 @@ class AuthenticatedSessionController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        if ($user->platformRoles()->where('is_active', true)->exists()) {
-            return redirect()->intended(route('platform.dashboard'));
-        }
-
-        $availableTenants = $tenants->availableFor($user);
-        if ($availableTenants->isEmpty() && $user->is_admin && ! $user->tenantMemberships()->exists()) {
-            return redirect()->intended(route('erp.dashboard'));
-        }
-        if ($availableTenants->count() === 1) {
-            $tenants->select($user, (int) $availableTenants->first()->id);
-
-            return redirect()->intended(route('tenant.dashboard'));
-        }
-
-        return redirect()->intended(route('tenant.context.index'));
+        return $dashboard->redirectAfterLogin($user, $request);
     }
 
     public function destroy(Request $request): RedirectResponse

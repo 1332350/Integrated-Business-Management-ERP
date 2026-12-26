@@ -7,6 +7,8 @@ use App\Models\PermissionModule;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\Company;
+use App\Models\Branch;
 use App\Services\PermissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,70 @@ use Tests\TestCase;
 class TenantPermissionServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_same_permission_is_isolated_between_two_branches(): void
+    {
+        [$tenant, $user, $permissions] = $this->tenantUserAndPermissions();
+        $company = Company::query()->create([
+            'company_code' => 'AUTH-CO',
+            'name' => 'Authorization Company',
+        ]);
+        $company->tenant()->associate($tenant)->save();
+        $shopOne = $company->branches()->create([
+            'tenant_id' => $tenant->id,
+            'branch_code' => 'AUTH-01',
+            'branch_name' => 'Authorization Shop 01',
+            'branch_type' => 'retail_shop',
+        ]);
+        $shopTwo = $company->branches()->create([
+            'tenant_id' => $tenant->id,
+            'branch_code' => 'AUTH-02',
+            'branch_name' => 'Authorization Shop 02',
+            'branch_type' => 'retail_shop',
+        ]);
+
+        DB::table('user_access_policies')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'all_branches' => true,
+            'all_branches_read_only' => false,
+            'all_warehouses' => false,
+            'all_warehouses_read_only' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('user_branch_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'branch_id' => $shopOne->id,
+            'permission_id' => $permissions['branches.view']->id,
+            'effect' => 'allow',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('user_branch_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'branch_id' => $shopTwo->id,
+            'permission_id' => $permissions['branches.view']->id,
+            'effect' => 'deny',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $service = app(PermissionService::class);
+        $this->assertDatabaseHas('user_branch_permission_assignments', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'branch_id' => $shopOne->id,
+            'permission_id' => $permissions['branches.view']->id,
+            'effect' => 'allow',
+        ]);
+        $this->assertTrue($service->allowsForBranch($user, $tenant, $shopOne->id, 'branches.view'));
+        $this->assertFalse($service->allowsForBranch($user, $tenant, $shopTwo->id, 'branches.view'));
+    }
 
     public function test_permissions_merge_across_active_roles_and_are_tenant_scoped(): void
     {

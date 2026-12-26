@@ -18,9 +18,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
     'accepted_at',
     'revoked_at',
 ])]
-#[Hidden(['token_hash'])]
+#[Hidden(['token_hash', 'plain_token'])]
 class UserInvitation extends Model
 {
+    public ?string $plainTokenForCreation = null;
+    public ?string $invitationUrlForCreation = null;
+
     protected function casts(): array
     {
         return [

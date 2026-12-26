@@ -73,6 +73,13 @@
                     <div class="fw-semibold">{{ $company->name }}</div>
                     <div class="small text-body-secondary"><code>{{ $company->company_code }}</code></div>
                     <div class="small">{{ $company->email ?? 'No company email' }} · {{ $company->telephone ?? 'No phone' }}</div>
+                    <form method="POST" action="{{ route('platform.tenants.companies.status', ['tenant' => $tenant, 'company' => $company]) }}" class="mt-2" data-confirm="{{ $company->is_active ? 'Deactivate' : 'Activate' }} this company profile?">
+                        @csrf
+                        <input type="hidden" name="is_active" value="{{ $company->is_active ? '0' : '1' }}">
+                        <button type="submit" class="btn btn-sm {{ $company->is_active ? 'btn-outline-danger' : 'btn-outline-success' }}">
+                            {{ $company->is_active ? 'Deactivate company' : 'Activate company' }}
+                        </button>
+                    </form>
                 </div>
             @empty
                 <p class="text-body-secondary">No company profile is linked to this tenant yet.</p>
@@ -333,6 +340,17 @@
                         @endif
                     </div>
                 @endif
+                @if (session('owner_invitation_url'))
+                    <div class="alert alert-primary">
+                        <div class="fw-semibold mb-2">One-time Company Owner invitation link</div>
+                        <div class="input-group mb-2">
+                            <input id="owner-invitation-url" class="form-control font-monospace" value="{{ session('owner_invitation_url') }}" readonly>
+                            <button class="btn btn-outline-primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('owner-invitation-url').value)">Copy link</button>
+                        </div>
+                        <div class="small">Expires {{ \Illuminate\Support\Carbon::parse(session('owner_invitation_expires_at'))->toDayDateTimeString() }}</div>
+                        <div class="small text-danger fw-semibold mt-1">This link can only be used once and is shown only after creation.</div>
+                    </div>
+                @endif
                 <form method="POST" action="{{ route('platform.tenants.owner.store', $tenant) }}" class="row g-3" data-loading-form>
                     @csrf
                     <div class="col-md-6">
@@ -348,8 +366,20 @@
                     <div class="col-12">
                         <div class="alert alert-warning mb-0">The invitation creates an inactive tenant membership. Company Owner access is assigned only after the invitee accepts the secure link and sets a password.</div>
                     </div>
-                    <div class="col-12"><button class="btn btn-primary" type="submit">{{ $ownerInvitation ? 'Send or resend Owner invitation' : 'Invite Company Owner' }}</button></div>
+                    @if ($ownerInvitation && ! $ownerInvitation->accepted_at && ! $ownerInvitation->revoked_at)
+                        <div class="col-12 d-flex gap-2">
+                            <button class="btn btn-primary" type="submit">Generate replacement link</button>
+                        </div>
+                    @else
+                        <div class="col-12"><button class="btn btn-primary" type="submit">Invite Company Owner</button></div>
+                    @endif
                 </form>
+                @if ($ownerInvitation && ! $ownerInvitation->accepted_at && ! $ownerInvitation->revoked_at)
+                    <form class="mt-2" method="POST" action="{{ route('platform.tenants.owner.revoke', [$tenant, $ownerInvitation]) }}" data-confirm="Revoke this pending Company Owner invitation?">
+                        @csrf
+                        <button class="btn btn-outline-danger" type="submit">Revoke invitation</button>
+                    </form>
+                @endif
             @endif
         </div>
     </section>

@@ -92,7 +92,10 @@ class RequireLocationAccess
     private function canView(User $user, Tenant $tenant, string $kind, Branch|Warehouse $resource): bool
     {
         $permission = $kind === 'branch' ? 'branches.view' : 'warehouses.view';
-        if (! $this->permissions->allows($user, $tenant, $permission)) {
+        $branchId = $kind === 'branch'
+            ? (int) $resource->id
+            : (int) $resource->branch_id;
+        if (! $this->permissions->allowsForBranch($user, $tenant, $branchId, $permission)) {
             return false;
         }
 
@@ -108,7 +111,10 @@ class RequireLocationAccess
             'delete' => $kind === 'branch' ? 'branches.delete' : 'warehouses.delete',
             default => $kind === 'branch' ? 'branches.edit' : 'warehouses.edit',
         };
-        if (! $this->permissions->allows($user, $tenant, $permission)) {
+        $branchId = $kind === 'branch'
+            ? (int) $resource->id
+            : (int) $resource->branch_id;
+        if (! $this->permissions->allowsForBranch($user, $tenant, $branchId, $permission)) {
             return false;
         }
 
@@ -125,7 +131,13 @@ class RequireLocationAccess
         $permission = $kind === 'branch'
             ? ($action === 'view' ? 'branches.view' : 'branches.create')
             : ($action === 'view' ? 'warehouses.view' : 'warehouses.create');
-        if (! $this->permissions->allows($user, $tenant, $permission)) {
+        $activeBranchId = (int) $request->session()->get('active_branch_id');
+        if ($activeBranchId > 0
+            && ! $this->permissions->allowsForBranch($user, $tenant, $activeBranchId, $permission)) {
+            return false;
+        }
+        if ($activeBranchId === 0
+            && ! $this->permissions->allows($user, $tenant, $permission)) {
             return false;
         }
 
@@ -138,7 +150,8 @@ class RequireLocationAccess
                 ->where('tenant_id', $tenant->id)->where('user_id', $user->id)->first();
 
             return $this->locations->isOwner($tenant, $user)
-                || ($policy?->all_branches && ! $policy->all_branches_read_only);
+                || (($policy?->all_branches && ! $policy->all_branches_read_only)
+                    && $this->permissions->allowsForBranch($user, $tenant, $activeBranchId, $permission));
         }
 
         $branchId = (int) $request->input('branch_id');
@@ -147,6 +160,7 @@ class RequireLocationAccess
             return false;
         }
 
-        return $this->locations->canAccessBranch($user, $tenant, $branch, true);
+        return $this->locations->canAccessBranch($user, $tenant, $branch, true)
+            && $this->permissions->allowsForBranch($user, $tenant, $branch->id, 'warehouses.create');
     }
 }

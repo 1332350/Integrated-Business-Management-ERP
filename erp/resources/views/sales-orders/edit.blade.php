@@ -1,0 +1,24 @@
+@extends('layouts.app')
+@section('title','Edit Sales Order')
+@section('content')
+<x-ui.page-header :title="'Edit '.$order->sales_order_number"/>
+<form method="POST" action="{{ route('sales-orders.update',$order) }}" class="card erp-card">@csrf @method('PUT')
+<div class="card-body row g-3">
+<div class="col-md-4"><label class="form-label">Customer</label><select name="customer_id" class="form-select" required>@foreach($customers as $customer)<option value="{{ $customer->id }}" @selected($customer->id==$order->customer_id)>{{ $customer->name }}</option>@endforeach</select></div>
+<div class="col-md-4"><label class="form-label">Order date</label><input name="order_date" type="date" value="{{ $order->order_date->toDateString() }}" class="form-control" required></div>
+<div class="col-md-4"><label class="form-label">Requested delivery</label><input name="requested_delivery_date" type="date" value="{{ $order->requested_delivery_date?->toDateString() }}" class="form-control"></div>
+<div class="col-md-3"><label class="form-label">Expected delivery</label><input name="expected_delivery_date" type="date" value="{{ $order->expected_delivery_date?->toDateString() }}" class="form-control"></div>
+<div class="col-md-3"><label class="form-label">Currency</label><input name="currency" value="{{ $order->currency }}" class="form-control" required></div>
+<div class="col-md-3"><label class="form-label">Exchange rate</label><input name="exchange_rate" type="number" step="0.00000001" value="{{ $order->exchange_rate }}" class="form-control" required></div>
+<div class="col-md-3"><label class="form-label">Document discount</label><input name="discount_amount" type="number" step="0.0001" value="{{ $order->document_discount }}" class="form-control"></div>
+<div class="col-md-6"><label class="form-label">Subject</label><input name="subject" value="{{ $order->subject }}" class="form-control"></div>
+<div class="col-md-3"><label class="form-label">Discount type</label><select name="document_discount_type" class="form-select"><option value="fixed" @selected($order->document_discount_type==='fixed')>Fixed</option><option value="percent" @selected($order->document_discount_type==='percent')>Percent</option></select></div>
+<div class="col-md-3"><label class="form-label">Customer reference</label><input name="customer_reference" value="{{ $order->customer_reference }}" class="form-control"></div>
+<div class="col-12"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="3">{{ $order->description }}</textarea></div>
+<div class="col-md-4"><label class="form-label">Payment terms</label><textarea name="payment_terms" class="form-control" rows="2">{{ $order->payment_terms }}</textarea></div>
+<div class="col-md-4"><label class="form-label">Delivery terms</label><textarea name="delivery_terms" class="form-control" rows="2">{{ $order->delivery_terms }}</textarea></div>
+<div class="col-md-4"><label class="form-label">Delivery instructions</label><textarea name="delivery_instructions" class="form-control" rows="2">{{ $order->delivery_instructions }}</textarea></div>
+<div class="col-12"><h2 class="h5">Line items</h2>@foreach($order->items as $index=>$item)<div class="border rounded p-3 mb-2 row g-2"><div class="col-md-3"><input name="items[{{ $index }}][description]" value="{{ $item->description }}" class="form-control" required></div><div class="col-md-2"><input name="items[{{ $index }}][item_code]" value="{{ $item->item_code }}" class="form-control"></div><div class="col-md-1"><input name="items[{{ $index }}][unit]" value="{{ $item->unit }}" class="form-control" required></div><div class="col-md-1"><input name="items[{{ $index }}][quantity]" type="number" step="0.0001" value="{{ $item->ordered_quantity }}" class="form-control" required></div><div class="col-md-2"><input name="items[{{ $index }}][unit_price]" type="number" step="0.0001" value="{{ $item->unit_price }}" class="form-control" required></div><div class="col-md-1"><select name="items[{{ $index }}][discount_type]" class="form-select"><option value="fixed" @selected($item->discount_type==='fixed')>Fixed</option><option value="percent" @selected($item->discount_type==='percent')>%</option></select></div><div class="col-md-1"><input name="items[{{ $index }}][discount_value]" type="number" step="0.0001" value="{{ $item->discount_value }}" class="form-control"></div><div class="col-md-3"><select name="items[{{ $index }}][tax_code_id]" class="form-select"><option value="">Tax exempt</option>@foreach($taxes as $tax)<option value="{{ $tax->id }}" @selected($item->tax_code_id==$tax->id)>{{ $tax->code }} · {{ $tax->name }}</option>@endforeach</select></div></div>@endforeach</div>
+</div><div class="card-footer bg-white d-flex justify-content-between"><a class="btn btn-outline-secondary" href="{{ route('sales-orders.show',$order) }}">Cancel</a><button class="btn btn-primary">Save draft</button></div>
+</form>
+@endsection

@@ -1,10 +1,15 @@
 @php
-    $tenantUi = request()->routeIs('tenant.*', 'roles.*', 'users.*', 'approvals.*', 'audit-logs.*');
+    $tenantUi = request()->routeIs('tenant.*', 'roles.*', 'users.*', 'approvals.*', 'audit-logs.*', 'crm.*');
     $platformUi = request()->routeIs('platform.*');
+    $platformPermissions = $platformUi && auth()->check()
+        ? app(\App\Services\PlatformPermissionService::class)->effectiveCodes(auth()->user())
+        : [];
     $layoutHomeRoute = $platformUi
-        ? 'platform.dashboard'
-        : ($tenantUi ? (request()->routeIs('tenant.context.*') ? 'tenant.context.index' : 'tenant.dashboard') : 'erp.dashboard');
-    $breadcrumbs = [['label' => $platformUi ? 'Platform' : ($tenantUi ? 'Workspace' : 'Dashboard'), 'url' => route($layoutHomeRoute)]];
+        ? (in_array('platform.dashboard.view', $platformPermissions, true) ? 'platform.dashboard' : 'platform.tenants.index')
+        : (request()->routeIs('account.access')
+            ? 'account.access'
+            : ($tenantUi ? (request()->routeIs('tenant.context.*') ? 'tenant.context.index' : 'tenant.dashboard') : 'dashboard'));
+    $breadcrumbs = [['label' => $platformUi ? 'Platform' : ($tenantUi ? 'Workspace' : (request()->routeIs('account.access') ? 'Workspace access' : 'Dashboard')), 'url' => route($layoutHomeRoute)]];
 
     if (request()->routeIs('login')) {
         $breadcrumbs = [['label' => 'Sign in', 'url' => null]];
@@ -38,6 +43,30 @@
                 'label' => $warehouse instanceof \App\Models\Warehouse ? $warehouse->warehouse_name : (request()->routeIs('warehouses.create') ? 'New warehouse' : 'Warehouse details'),
                 'url' => null,
             ];
+        }
+    } elseif (request()->routeIs('crm.*')) {
+        $breadcrumbs[] = ['label' => 'CRM', 'url' => null];
+        if (request()->routeIs('crm.customers.*')) {
+            $breadcrumbs[] = ['label' => 'Customers', 'url' => request()->routeIs('crm.customers.index') ? null : route('crm.customers.index')];
+            if (! request()->routeIs('crm.customers.index')) {
+                $customer = request()->route('customer');
+                $breadcrumbs[] = [
+                    'label' => $customer instanceof \App\Models\Customer ? $customer->name : 'Customer',
+                    'url' => null,
+                ];
+            }
+        } elseif (request()->routeIs('crm.categories.*')) {
+            $breadcrumbs[] = ['label' => 'Customer categories', 'url' => null];
+        } elseif (request()->routeIs('crm.groups.*')) {
+            $breadcrumbs[] = ['label' => 'Customer groups', 'url' => null];
+        } elseif (request()->routeIs('crm.followups.*')) {
+            $breadcrumbs[] = ['label' => 'Follow-ups', 'url' => null];
+        } elseif (request()->routeIs('crm.reports.*')) {
+            $breadcrumbs[] = ['label' => 'Reports', 'url' => null];
+        } elseif (request()->routeIs('crm.statements.*')) {
+            $breadcrumbs[] = ['label' => 'Customer Statements', 'url' => null];
+        } elseif (request()->routeIs('crm.credit.*')) {
+            $breadcrumbs[] = ['label' => 'Credit Management', 'url' => null];
         }
     }
 @endphp
@@ -82,10 +111,23 @@
                                 <strong>{{ $layoutTenant?->name ?? 'Select workspace' }}</strong>
                             </a>
                         @elseif ($platformUi)
-                            <a class="erp-company-context" href="{{ route('platform.dashboard') }}">
+                            <a class="erp-company-context" href="{{ route($layoutHomeRoute) }}">
                                 <span class="erp-context-caption">Platform</span>
                                 <strong>Administration</strong>
                             </a>
+                        @elseif ($tenantUi)
+                            @if ($layoutTenant)
+                                <form method="POST" action="{{ route('context.branch') }}" class="erp-branch-context d-none d-sm-flex" data-auto-submit>
+                                    @csrf
+                                    <label for="active_branch_id" class="erp-context-caption">Branch / shop</label>
+                                    <select id="active_branch_id" name="branch_id" class="form-select form-select-sm" aria-label="Select active branch">
+                                        <option value="">All authorized branches</option>
+                                        @foreach ($layoutBranches as $branch)
+                                            <option value="{{ $branch->id }}" @selected($activeBranch?->id === $branch->id)>{{ $branch->branch_code }} · {{ $branch->branch_name }}</option>
+                                        @endforeach
+                                    </select>
+                                </form>
+                            @endif
                         @elseif (auth()->user()->is_admin)
                             <a class="erp-company-context" href="{{ route('company.edit') }}">
                                 <span class="erp-context-caption">Company</span>

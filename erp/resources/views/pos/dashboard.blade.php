@@ -1,0 +1,7 @@
+@extends('layouts.app')
+@section('title','POS Dashboard')
+@section('content')
+<x-ui.page-header title="POS dashboard" subtitle="Sales and session monitoring; no inventory deduction or accounting posting."><x-slot:actions><a class="btn btn-primary" href="{{ route('pos.speed') }}">Open Speed POS</a><a class="btn btn-outline-primary" href="{{ route('pos.standard') }}">Standard POS</a></x-slot:actions></x-ui.page-header>
+<div class="row g-3 mb-4">@foreach(['Today sales'=>(float)$todaySales,'Completed sales'=>$completedSales,'Open sessions'=>$openSessions,'Held sales'=>$heldSales] as $label=>$value)<div class="col-md-3"><div class="card erp-card h-100"><div class="card-body"><div class="small text-body-secondary">{{ $label }}</div><div class="fs-3 fw-semibold">{{ $loop->first?number_format($value,2):$value }}</div></div></div></div>@endforeach</div>
+<div class="card erp-card"><div class="card-header bg-white fw-semibold">Recent POS sales</div><x-ui.table><thead><tr><th>POS number</th><th>Terminal</th><th>Total</th><th>Status</th></tr></thead><tbody>@forelse($recent as $sale)<tr><td><a href="{{ route('pos.receipt',$sale) }}">{{ $sale->pos_number }}</a></td><td>{{ $sale->terminal_id }}</td><td>{{ number_format((float)$sale->grand_total,2) }}</td><td>{{ ucfirst($sale->status) }}</td></tr>@empty<tr><td colspan="4" class="text-center text-body-secondary py-4">No POS sales.</td></tr>@endforelse</tbody></x-ui.table></div>
+@endsection
